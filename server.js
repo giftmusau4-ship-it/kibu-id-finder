@@ -41,7 +41,38 @@ app.post('/api/notify-student', async (req, res) => {
     res.status(500).json({ error: 'Failed to send email notification.' });
   }
 });
+app.get('/api/ai-status', (req, res) => {
+    res.json({ active: Boolean(process.env.GEMINI_API_KEY) });
+    });
 
+    app.post('/api/ai-scan', async (req, res) => {
+      try {
+          const apiKey = process.env.GEMINI_API_KEY;
+              if (!apiKey) return res.status(400).json({ error: 'GEMINI_API_KEY missing' });
+
+                  const { imageBase64, prompt } = req.body;
+                      const parts = [{ text: prompt || 'Extract student full name and registration number from this KIBU student ID card as JSON: {"name":"","regNo":""}' }];
+                          if (imageBase64) {
+                                const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+                                      parts.push({ inline_data: { mime_type: 'image/jpeg', data: base64Data } });
+                                          }
+
+                                              const response = await fetch(
+                                                    `https://googleapis.com{apiKey}`,
+                                                          {
+                                                                  method: 'POST',
+                                                                          headers: { 'Content-Type': 'application/json' },
+                                                                                  body: JSON.stringify({ contents: [{ parts }] })
+                                                                                        }
+                                                                                            );
+                                                                                                const data = await response.json();
+                                                                                                    res.json(data);
+                                                                                                      } catch (err) {
+                                                                                                          res.status(500).json({ error: err.message });
+                                                                                                            }
+                                                                                                            });
+                                                                                                            
+})
 app.get('/{*splat}', (req, res) => {
   
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
