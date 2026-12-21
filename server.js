@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const nodemailer = require('nodemailer');
 
 const app = express();
 
@@ -56,6 +57,36 @@ app.post('/api/ai-scan', async (req, res) => {
   } catch (error) {
     console.error('AI Scan Error:', error);
     res.status(500).json({ error: 'Failed to process AI request.' });
+  }
+});
+
+app.post('/api/notify-student', async (req, res) => {
+  try {
+    const { studentEmail, studentName, regNo, cardLocation } = req.body;
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      return res.json({ message: 'Verified locally! (Add EMAIL_USER & EMAIL_PASS on Render to send real emails.)' });
+    }
+
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+      }
+    });
+
+    await transporter.sendMail({
+      from: `"KIBU Lost & Found Office" <${process.env.EMAIL_USER}>`,
+      to: studentEmail,
+      subject: `KIBU Student ID Found (${regNo})`,
+      text: `Hello ${studentName},\n\nGood news! Your Kibabii University Student ID (${regNo}) has been found and verified.\n\nPickup Location: ${cardLocation || 'KIBU Security Office'}\n\nPlease bring your admission letter or national ID when collecting it.\n\nRegards,\nKIBU Lost & Found Security Desk`
+    });
+
+    res.json({ message: `Email successfully sent to ${studentEmail}!` });
+  } catch (error) {
+    console.error('Email Error:', error);
+    res.status(500).json({ message: 'Verified match, but failed to send email. Check Render email credentials.' });
   }
 });
 
