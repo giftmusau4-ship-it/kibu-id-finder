@@ -4,7 +4,7 @@
   --kibu-gold: #d4af37;
   --kibu-gold-light: #f4e7ba;
   --bg-page: #f0f4f8;
-  --bg-card: rgba(255, 255, 255, 0.96);
+  --bg-card: rgba(255, 255, 255, 0.94);
   --text-main: #1e293b;
   --text-muted: #64748b;
   --border-color: #cbd5e1;
@@ -20,8 +20,8 @@
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background:
-    linear-gradient(rgba(240, 244, 248, 0.88), rgba(240, 244, 248, 0.92)),
-    url('https://unsplash.com') center/cover fixed no-repeat;
+    linear-gradient(rgba(240, 244, 248, 0.78), rgba(240, 244, 248, 0.85)),
+    url('campus-bg.jpg') center/cover fixed no-repeat;
   color: var(--text-main);
   line-height: 1.6;
   display: flex;
