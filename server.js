@@ -62,12 +62,9 @@ app.post('/api/ai-scan', async (req, res) => {
 app.post('/api/notify-student', async (req, res) => {
   try {
     const { studentEmail, studentName, regNo, cardLocation } = req.body;
-
-      to: studentEmail,
-      subject: `KIBU Student ID Found (${regNo})`,
-      text: `Hello ${studentName},\n\nGood news! Your Kibabii University Student ID (${regNo}) has been found and verified.\n\nPickup Location: ${cardLocation || 'KIBU Security Office'}\n\nPlease bring your admission letter or national ID when collecting it.\n\nRegards,\nKIBU Lost & Found Security Desk`
-    });
-    if (error) throw error;
+    if (!process.env.GAS_EMAIL_URL) return res.json({ message: "Verified locally!" });
+    const r = await fetch(process.env.GAS_EMAIL_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: studentEmail, subject: `KIBU Student ID Found (${regNo})`, text: `Hello ${studentName},\n\nGood news! Your Kibabii University Student ID (${regNo}) has been found and verified at ${cardLocation || "the Security Office"}. Please visit the office with proof of identity to collect it.` }) });
+    if (!r.ok) throw new Error("Email script failed");
 
     res.json({ message: `Email successfully sent to ${studentEmail}!` });
   } catch (error) {
