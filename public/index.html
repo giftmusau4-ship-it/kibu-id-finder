@@ -40,9 +40,23 @@
 
   <nav class="tabs">
     <button class="tab-btn active" onclick="switchTab(event, 'student')">1. Student Report Lost ID</button>
-    <button class="tab-btn" onclick="switchTab(event, 'security')">2. Security Found ID & AI Match</button>
+    <button class="tab-btn" id="security-tab-btn" onclick="handleSecurityTab(event)">🔒 2. Security Found ID & AI Match</button>
     <button class="tab-btn" onclick="switchTab(event, 'admin')">3. Audit Logs & Status</button>
   </nav>
+
+  <!-- Security PIN Lock Modal -->
+  <div id="pin-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3>🔒 Campus Security Access</h3>
+      <p class="subtitle">Enter the authorized Security Desk PIN to log recovered IDs and trigger student notifications.</p>
+      <input type="password" id="security-pin-input" inputmode="numeric" maxlength="6" placeholder="Enter Security PIN" />
+      <p id="pin-error" class="pin-error hidden">Incorrect PIN. Please try again.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closePinModal()">Cancel</button>
+        <button type="button" class="btn-primary" onclick="verifySecurityPin()">Unlock Desk</button>
+      </div>
+    </div>
+  </div>
 
   <main>
     <section id="student" class="panel active">
@@ -83,7 +97,10 @@
 
     <section id="security" class="panel">
       <div class="card">
-        <h2>Security: Log Found ID & Run AI Match</h2>
+        <div class="security-header-row">
+          <h2>Security: Log Found ID & Run AI Match</h2>
+          <button type="button" class="btn-lock" onclick="lockSecurityTab()">Lock Desk 🔒</button>
+        </div>
         <p class="subtitle">Upload a photo or enter details of a recovered ID card to automatically match and notify the owner.</p>
         <form id="found-form">
           <div class="form-group">
@@ -126,9 +143,58 @@
 
   <footer class="app-footer">
     <p><strong>Kibabii University (KIBU)</strong> — Directorate of ICT & Campus Security Prototype</p>
+    <p class="creator-credit">Created & Engineered by <span class="gold-text">Gift Musau</span></p>
     <p class="privacy-note">Data Privacy Notice: Student records and uploaded ID photos are used strictly for identity verification and card recovery in compliance with university data protection guidelines.</p>
   </footer>
 
   <script src="app.js"></script>
+  <script>
+    const SECURITY_PIN = "2026"; // Change this PIN anytime
+    let securityUnlocked = false;
+    let pendingSecurityEvent = null;
+
+    function handleSecurityTab(event) {
+      if (securityUnlocked) {
+        switchTab(event, 'security');
+      } else {
+        pendingSecurityEvent = event;
+        document.getElementById('pin-error').classList.add('hidden');
+        document.getElementById('security-pin-input').value = '';
+        document.getElementById('pin-modal').classList.remove('hidden');
+        document.getElementById('security-pin-input').focus();
+      }
+    }
+
+    function verifySecurityPin() {
+      const entered = document.getElementById('security-pin-input').value.trim();
+      if (entered === SECURITY_PIN) {
+        securityUnlocked = true;
+        document.getElementById('pin-modal').classList.add('hidden');
+        document.getElementById('security-tab-btn').textContent = '🔓 2. Security Found ID & AI Match';
+        if (pendingSecurityEvent) {
+          switchTab(pendingSecurityEvent, 'security');
+        }
+      } else {
+        document.getElementById('pin-error').classList.remove('hidden');
+      }
+    }
+
+    function closePinModal() {
+      document.getElementById('pin-modal').classList.add('hidden');
+    }
+
+    function lockSecurityTab() {
+      securityUnlocked = false;
+      document.getElementById('security-tab-btn').textContent = '🔒 2. Security Found ID & AI Match';
+      document.querySelector('.tab-btn').click();
+    }
+
+    document.getElementById('security-pin-input').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifySecurityPin();
+      }
+    });
+  </script>
 </body>
 </html>
