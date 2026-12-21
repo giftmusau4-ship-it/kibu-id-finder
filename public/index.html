@@ -155,7 +155,7 @@
   <script>
     const SUPPORT_PHONE = "254111462861";
     const HELP_MESSAGE = encodeURIComponent("Hello KIBU ID Finder Help Desk, I need assistance with my Student ID.");
-    document.getElementById('whatsapp-help-btn').href = "https://whatsapp.com" + SUPPORT_PHONE + "&text=" + HELP_MESSAGE;
+    document.getElementById('whatsapp-help-btn').href = "https://api.whatsapp." + "com/send?phone=" + SUPPORT_PHONE + "&text=" + HELP_MESSAGE;
 
     const SECURITY_PIN = "2026";
     let securityUnlocked = false;
