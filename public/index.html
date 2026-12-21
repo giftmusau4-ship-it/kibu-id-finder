@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KIBU Lost & Found Student ID System</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
   <meta name="google-site-verification" content="6eubiky09wtCp5-TJ-Ipi62QwxmUwWHgNi1tI964DFU" />
 </head>
 <body>
@@ -22,19 +20,10 @@
       <div id="ai-status" class="badge">Loading AI Model...</div>
     </div>
 
-    <div class="stats-bar">
-      <div class="stat-item">
-        <span class="stat-value">AI Vision</span>
-        <span class="stat-label">Auto-ID Matching</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-value">Instant</span>
-        <span class="stat-label">Email Alerts</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-value">Secure</span>
-        <span class="stat-label">ICT & Security Verified</span>
-      </div>
+    <div id="stats-box" class="stats-bar">
+      <div class="stat-box">Lost<br/>0</div>
+      <div class="stat-box">Found<br/>0</div>
+      <div class="stat-box">Matched<br/>0</div>
     </div>
   </header>
 
@@ -71,7 +60,7 @@
 
           <div class="form-group">
             <label for="s-reg">Registration Number *</label>
-            <input type="text" id="s-reg" placeholder="e.g. BIT/0045/22" required />
+            <input type="text" id="s-reg" placeholder="e.g. BCR/0041/24" required />
           </div>
 
           <div class="form-group">
@@ -92,6 +81,8 @@
 
           <button type="submit" class="btn-primary">Submit Lost ID Report</button>
         </form>
+
+        <div id="lost-list" class="logs-container"></div>
       </div>
     </section>
 
@@ -101,7 +92,7 @@
           <h2>Security: Log Found ID & Run AI Match</h2>
           <button type="button" class="btn-lock" onclick="lockSecurityTab()">Lock Desk 🔒</button>
         </div>
-        <p class="subtitle">Upload a photo or enter details of a recovered ID card to automatically match and notify the owner.</p>
+        <p class="subtitle">Upload a photo of a recovered ID card to auto-extract student details, match reports, and notify the owner.</p>
         <form id="found-form">
           <div class="form-group">
             <label for="f-photo">Photo of Found Student ID *</label>
@@ -116,17 +107,17 @@
 
           <div class="form-group">
             <label for="f-reg">Registration Number on ID</label>
-            <input type="text" id="f-reg" placeholder="e.g. BIT/0045/22" />
+            <input type="text" id="f-reg" placeholder="e.g. BCR/0041/24" />
           </div>
 
           <div class="form-group">
-            <label for="f-location">Found Location / Collection Desk *</label>
-            <input type="text" id="f-location" placeholder="e.g. Main Gate Security Desk" required />
+            <label for="f-office">Found Location / Collection Desk *</label>
+            <input type="text" id="f-office" placeholder="e.g. Main Gate Security Desk" required />
           </div>
 
-          <button type="submit" class="btn-primary">Log Found ID & Notify Student</button>
+          <button type="submit" class="btn-primary">Log Found ID & Run AI Match</button>
         </form>
-        <div id="match-results" class="results-box hidden"></div>
+        <div id="match-results" class="results-box"></div>
       </div>
     </section>
 
@@ -149,7 +140,7 @@
 
   <script src="app.js"></script>
   <script>
-    const SECURITY_PIN = "2026"; // Change this PIN anytime
+    const SECURITY_PIN = "2026";
     let securityUnlocked = false;
     let pendingSecurityEvent = null;
 
