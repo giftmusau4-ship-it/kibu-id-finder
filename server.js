@@ -1,7 +1,5 @@
 const express = require('express');
 const path = require('path');
-const { Resend } = require("resend");
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 const app = express();
 
@@ -65,9 +63,6 @@ app.post('/api/notify-student', async (req, res) => {
   try {
     const { studentEmail, studentName, regNo, cardLocation } = req.body;
 
-    if (!process.env.RESEND_API_KEY) return res.json({ message: "Verified locally! (Add RESEND_API_KEY to send emails)" });
-    const { error } = await resend.emails.send({
-            from: "KIBU <onboarding@resend.dev>",
       to: studentEmail,
       subject: `KIBU Student ID Found (${regNo})`,
       text: `Hello ${studentName},\n\nGood news! Your Kibabii University Student ID (${regNo}) has been found and verified.\n\nPickup Location: ${cardLocation || 'KIBU Security Office'}\n\nPlease bring your admission letter or national ID when collecting it.\n\nRegards,\nKIBU Lost & Found Security Desk`
