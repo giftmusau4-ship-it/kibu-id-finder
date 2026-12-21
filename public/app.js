@@ -1,4 +1,4 @@
-let net = null;
+let aiOnline = false;
 let lostReports = JSON.parse(localStorage.getItem('kibu_lost') || '[]');
 let foundCards = JSON.parse(localStorage.getItem('kibu_found') || '[]');
 let auditLogs = JSON.parse(localStorage.getItem('kibu_logs') || '[]');
@@ -6,9 +6,15 @@ let auditLogs = JSON.parse(localStorage.getItem('kibu_logs') || '[]');
 async function initAI() {
   const statusEl = document.getElementById('ai-status');
   try {
-    net = await mobilenet.load();
-    statusEl.textContent = 'AI Visual Matcher Ready (TensorFlow.js)';
-    statusEl.classList.add('ready');
+    const res = await fetch('/api/ai-status');
+    const data = await res.json();
+    if (data.online) {
+      aiOnline = true;
+      statusEl.textContent = 'Gemini AI Online (Vision + Text Matching Active)';
+      statusEl.classList.add('ready');
+    } else {
+      statusEl.textContent = 'AI Offline (Text Matching Active)';
+    }
   } catch (err) {
     statusEl.textContent = 'AI Offline (Text Matching Active)';
   }
@@ -43,38 +49,51 @@ function readImage(fileInput, previewId) {
   });
 }
 
-document.getElementById('s-photo').addEventListener('change', () => readImage(document.getElementById('s-photo'), 's-preview'));
-document.getElementById('f-photo').addEventListener('change', () => readImage(document.getElementById('f-photo'), 'f-preview'));
-
-async function getEmbedding(dataUrl) {
-  if (!net || !dataUrl) return null;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.src = dataUrl;
-    img.onload = () => {
-      const activation = net.infer(img, true);
-      const arr = Array.from(activation.dataSync());
-      activation.dispose();
-      resolve(arr);
-    };
-  });
-}
-
-function cosineSimilarity(vecA, vecB) {
-  if (!vecA || !vecB || vecA.length !== vecB.length) return 0;
-  let dot = 0, normA = 0, normB = 0;
-  for (let i = 0; i < vecA.length; i++) {
-    dot += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
+async function scanIDWithGemini(imageBase64) {
+  if (!aiOnline || !imageBase64) return;
+  const statusEl = document.getElementById('ai-status');
+  const prevText = statusEl.textContent;
+  statusEl.textContent = 'Gemini AI Scanning ID Card...';
+  try {
+    const res = await fetch('/api/ai-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64,
+        prompt: 'Extract the student Full Name and Registration Number from this Kibabii University student ID card. Reply strictly in JSON format like {"name":"John Doe","regNo":"BIT/0001/22"}. If unreadable, leave values empty.'
+      })
+    });
+    const data = await res.json();
+    if (data.result) {
+      const cleaned = data.result.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed.name && !document.getElementById('f-name').value) {
+        document.getElementById('f-name').value = parsed.name;
+      }
+      if (parsed.regNo && !document.getElementById('f-reg').value) {
+        document.getElementById('f-reg').value = parsed.regNo.toUpperCase();
+      }
+      logAction(`Gemini AI extracted ID details: ${parsed.name || 'Unknown'} (${parsed.regNo || 'No Reg'})`);
+    }
+  } catch (err) {
+    console.error('Gemini scan parse error:', err);
+  } finally {
+    statusEl.textContent = prevText;
   }
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
+
+document.getElementById('s-photo').addEventListener('change', () => {
+  readImage(document.getElementById('s-photo'), 's-preview');
+});
+
+document.getElementById('f-photo').addEventListener('change', async () => {
+  const dataUrl = await readImage(document.getElementById('f-photo'), 'f-preview');
+  await scanIDWithGemini(dataUrl);
+});
 
 document.getElementById('lost-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const photo = await readImage(document.getElementById('s-photo'), 's-preview');
-  const embedding = await getEmbedding(photo);
 
   const report = {
     id: 'LOST-' + Date.now(),
@@ -83,7 +102,6 @@ document.getElementById('lost-form').addEventListener('submit', async (e) => {
     email: document.getElementById('s-email').value.trim(),
     location: document.getElementById('s-location').value.trim(),
     photo,
-    embedding,
     status: 'Lost'
   };
 
@@ -99,15 +117,13 @@ document.getElementById('lost-form').addEventListener('submit', async (e) => {
 document.getElementById('found-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const photo = await readImage(document.getElementById('f-photo'), 'f-preview');
-  const embedding = await getEmbedding(photo);
 
   const found = {
     id: 'FOUND-' + Date.now(),
     name: document.getElementById('f-name').value.trim(),
     regNo: document.getElementById('f-reg').value.trim().toUpperCase(),
     office: document.getElementById('f-office').value.trim(),
-    photo,
-    embedding
+    photo
   };
 
   foundCards.unshift(found);
@@ -125,23 +141,20 @@ function runMatching(foundCard) {
 
   const ranked = lostReports.map(lost => {
     let textScore = 0;
-    if (lost.regNo === foundCard.regNo) textScore += 60;
-    if (lost.name.toLowerCase() === foundCard.name.toLowerCase()) textScore += 20;
+    if (lost.regNo === foundCard.regNo) textScore += 65;
+    if (lost.name.toLowerCase() === foundCard.name.toLowerCase()) textScore += 35;
 
-    let visualSim = cosineSimilarity(lost.embedding, foundCard.embedding);
-    let visualScore = Math.max(0, Math.round(visualSim * 20));
-    let totalScore = Math.min(100, textScore + visualScore);
-
-    return { lost, totalScore, visualPct: Math.round(visualSim * 100) };
+    const totalScore = Math.min(100, textScore);
+    return { lost, totalScore };
   }).sort((a, b) => b.totalScore - a.totalScore);
 
   resultsEl.innerHTML = ranked.map(item => `
     <div class="item-card">
-      <div class="score-pill">Overall Match: ${item.totalScore}% (Visual AI: ${item.visualPct}%)</div>
+      <div class="score-pill">Overall Match: ${item.totalScore}%</div>
       <p><strong>Student:</strong> ${item.lost.name} (${item.lost.regNo})</p>
       <p><strong>Email:</strong> ${item.lost.email} | <strong>Status:</strong> ${item.lost.status}</p>
       ${item.lost.photo ? `<img src="${item.lost.photo}" alt="Lost ID"/>` : ''}
-      <button class="btn verify" onclick="verifyAndNotify('${item.lost.id}', '${foundCard.office}')">Verify Match & Notify Student</button>
+      <button class="btn verify" onclick="verifyAndNotify('${item.lost.id}', '${foundCard.office}')">Verify & Notify Student</button>
     </div>
   `).join('');
 }
@@ -152,7 +165,7 @@ async function verifyAndNotify(lostId, office) {
 
   report.status = 'Verified & Notified';
   localStorage.setItem('kibu_lost', JSON.stringify(lostReports));
-  logAction(`Security verified match & notified ${report.email} (${report.regNo})`);
+  logAction(`Security verified match & notified ${report.email} (${report.regNo}) at ${office}`);
 
   try {
     const res = await fetch('/api/notify-student', {
@@ -168,7 +181,7 @@ async function verifyAndNotify(lostId, office) {
     const data = await res.json();
     alert(data.message || 'Student notified!');
   } catch (err) {
-    alert('Verified locally! (Server offline)');
+    alert('Verified locally!');
   }
   renderAll();
 }
@@ -176,7 +189,7 @@ async function verifyAndNotify(lostId, office) {
 function renderAll() {
   document.getElementById('lost-list').innerHTML = '<h3>Recent Lost Reports</h3>' + lostReports.map(r => `
     <div class="item-card">
-      <strong>${r.name}</strong> (${r.regNo}) — <em>${r.status}</em><br/>
+      <strong>${r.name}</strong> (${r.regNo}) - <em>${r.status}</em><br/>
       <small>Last seen: ${r.location || 'N/A'}</small>
     </div>
   `).join('');
