@@ -7,13 +7,35 @@
   <link rel="stylesheet" href="style.css" />
   <script src="https://jsdelivr.net"></script>
   <script src="https://jsdelivr.net"></script>
-<meta name="google-site-verification" content="6eubIky99wtCp5-TJ-Ipi62QwxmUwMhGNiItI964DFU" />  
+  <meta name="google-site-verification" content="6eubiky09wtCp5-TJ-Ipi62QwxmUwWHgNi1tI964DFU" />
 </head>
 <body>
-  <header>
-    <h1>Kibabii University (KIBU)</h1>
-    <p>AI-Powered Lost & Found Student ID Card System</p>
-    <div id="ai-status" class="badge">Loading AI Model...</div>
+  <header class="hero-header">
+    <div class="header-top">
+      <div class="brand">
+        <img src="kibu-logo.png" alt="KIBU Crest" class="brand-logo" onerror="this.style.display='none'" />
+        <div class="brand-text">
+          <h1>Kibabii University (KIBU)</h1>
+          <p>AI-Powered Lost & Found Student ID Card System</p>
+        </div>
+      </div>
+      <div id="ai-status" class="badge">Loading AI Model...</div>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-item">
+        <span class="stat-value">AI Vision</span>
+        <span class="stat-label">Auto-ID Matching</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">Instant</span>
+        <span class="stat-label">Email Alerts</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">Secure</span>
+        <span class="stat-label">ICT & Security Verified</span>
+      </div>
+    </div>
   </header>
 
   <nav class="tabs">
@@ -24,49 +46,91 @@
 
   <main>
     <section id="student" class="panel active">
-      <h2>Report a Lost Student ID Card</h2>
-      <form id="lost-form">
-        <label>Full Name *</label>
-        <input type="text" id="s-name" placeholder="e.g. Gift Musau" required />
-        <label>Registration Number *</label>
-        <input type="text" id="s-reg" placeholder="e.g. BIT/0045/22" required />
-        <label>University / Personal Email *</label>
-        <input type="email" id="s-email" placeholder="e.g. student@students.kibu.ac.ke" required />
-        <label>Last Seen Location</label>
-        <input type="text" id="s-location" placeholder="e.g. Main Library, Auditorium B" />
-        <label>Upload Photo of ID or Passport Photo (Optional for AI Matching)</label>
-        <input type="file" id="s-photo" accept="image/*" />
-        <img id="s-preview" class="preview hidden" alt="Student ID Preview" />
-        <button type="submit" class="btn primary">Submit Lost ID Report</button>
-      </form>
-      <div id="lost-list" class="card-list"></div>
+      <div class="card">
+        <h2>Report a Lost Student ID Card</h2>
+        <p class="subtitle">Submit your details below to receive an automated email alert once Security logs your ID.</p>
+        <form id="lost-form">
+          <div class="form-group">
+            <label for="s-name">Full Name *</label>
+            <input type="text" id="s-name" placeholder="e.g. Gift Musau" required />
+          </div>
+
+          <div class="form-group">
+            <label for="s-reg">Registration Number *</label>
+            <input type="text" id="s-reg" placeholder="e.g. BIT/0045/22" required />
+          </div>
+
+          <div class="form-group">
+            <label for="s-email">University / Personal Email *</label>
+            <input type="email" id="s-email" placeholder="e.g. student@students.kibu.ac.ke" required />
+          </div>
+
+          <div class="form-group">
+            <label for="s-location">Last Seen Location</label>
+            <input type="text" id="s-location" placeholder="e.g. Main Library, Auditorium B" />
+          </div>
+
+          <div class="form-group">
+            <label for="s-photo">Upload Photo of ID or Passport Photo (Optional for AI Matching)</label>
+            <input type="file" id="s-photo" accept="image/*" />
+            <img id="s-preview" class="preview hidden" alt="Student ID Preview" />
+          </div>
+
+          <button type="submit" class="btn-primary">Submit Lost ID Report</button>
+        </form>
+      </div>
     </section>
 
     <section id="security" class="panel">
-      <h2>Security Office: Register Found ID & Run AI Match</h2>
-      <form id="found-form">
-        <label>Name Written on Found ID *</label>
-        <input type="text" id="f-name" placeholder="e.g. Gift Musau" required />
-        <label>Registration Number on Found ID *</label>
-        <input type="text" id="f-reg" placeholder="e.g. BIT/0045/22" required />
-        <label>Collection Office / Desk *</label>
-        <input type="text" id="f-office" value="Main Gate Security Office" required />
-        <label>Capture / Upload Photo of Found ID Card *</label>
-        <input type="file" id="f-photo" accept="image/*" required />
-        <img id="f-preview" class="preview hidden" alt="Found ID Preview" />
-        <button type="submit" class="btn primary">Save Found Card & Run AI Matching</button>
-      </form>
-      <h3>Ranked AI & Text Match Candidates</h3>
-      <div id="match-results" class="card-list"></div>
+      <div class="card">
+        <h2>Security: Log Found ID & Run AI Match</h2>
+        <p class="subtitle">Upload a photo or enter details of a recovered ID card to automatically match and notify the owner.</p>
+        <form id="found-form">
+          <div class="form-group">
+            <label for="f-photo">Photo of Found Student ID *</label>
+            <input type="file" id="f-photo" accept="image/*" required />
+            <img id="f-preview" class="preview hidden" alt="Found ID Preview" />
+          </div>
+
+          <div class="form-group">
+            <label for="f-name">Name on ID (Auto-filled by AI or manual)</label>
+            <input type="text" id="f-name" placeholder="Extracted or typed full name" />
+          </div>
+
+          <div class="form-group">
+            <label for="f-reg">Registration Number on ID</label>
+            <input type="text" id="f-reg" placeholder="e.g. BIT/0045/22" />
+          </div>
+
+          <div class="form-group">
+            <label for="f-location">Found Location / Collection Desk *</label>
+            <input type="text" id="f-location" placeholder="e.g. Main Gate Security Desk" required />
+          </div>
+
+          <button type="submit" class="btn-primary">Log Found ID & Notify Student</button>
+        </form>
+        <div id="match-results" class="results-box hidden"></div>
+      </div>
     </section>
 
     <section id="admin" class="panel">
-      <h2>System Audit Logs & Recovery Statistics</h2>
-      <div id="stats-box" class="stats"></div>
-      <div id="audit-logs" class="card-list"></div>
+      <div class="card">
+        <h2>System Audit Logs & Recovery Status</h2>
+        <p class="subtitle">Live overview of reported lost IDs, recovered cards, and automated notifications.</p>
+        <div id="audit-logs" class="logs-container">
+          <p class="empty-msg">Loading records...</p>
+        </div>
+      </div>
     </section>
   </main>
+
+  <footer class="app-footer">
+    <p><strong>Kibabii University (KIBU)</strong> — Directorate of ICT & Campus Security Prototype</p>
+    <p class="privacy-note">Data Privacy Notice: Student records and uploaded ID photos are used strictly for identity verification and card recovery in compliance with university data protection guidelines.</p>
+  </footer>
 
   <script src="app.js"></script>
 </body>
 </html>
+
+
