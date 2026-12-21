@@ -138,7 +138,7 @@
     <div class="helpline-box">
       <p>Need assistance reporting or claiming a Student ID?</p>
       <div class="helpline-actions">
-        <a href="https://wa.me." target="_blank" rel="noopener" class="btn-whatsapp">
+        <a id="whatsapp-help-btn" href="#" target="_blank" rel="noopener" class="btn-whatsapp">
           💬 WhatsApp Help Line
         </a>
         <a href="tel:+254111462861" class="btn-call">
@@ -153,6 +153,10 @@
 
   <script src="app.js"></script>
   <script>
+    const SUPPORT_PHONE = "254111462861";
+    const HELP_MESSAGE = encodeURIComponent("Hello KIBU ID Finder Help Desk, I need assistance with my Student ID.");
+    document.getElementById('whatsapp-help-btn').href = "https://whatsapp.com" + SUPPORT_PHONE + "&text=" + HELP_MESSAGE;
+
     const SECURITY_PIN = "2026";
     let securityUnlocked = false;
     let pendingSecurityEvent = null;
