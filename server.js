@@ -167,11 +167,13 @@ app.post('/api/log-found', async (req, res) => {
         await fetch(GAS_EMAIL_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
+                   body: JSON.stringify({
             to: matchedStudent.email,
             subject: 'KIBU ID Found: ' + cleanReg,
-            message: 'Hello ' + matchedStudent.name + ',\n\nGood news! Your Kibabii University Student ID (' + cleanReg + ') has been recovered.\n\nCollection Location: ' + office + '\n\nPlease carry a secondary form of identification when collecting your card.\n\n— KIBU ID Finder'
+            body: getKenyanGreeting() + ' ' + matchedStudent.name + ',\n\nGood news! Your Kibabii University Student ID (' + cleanReg + ') has been found and handed over to: ' + foundEntry.office + '.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office',
+            message: getKenyanGreeting() + ' ' + matchedStudent.name + ',\n\nGood news! Your Kibabii University Student ID (' + cleanReg + ') has been found and handed over to: ' + foundEntry.office + '.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office'
           })
+ 
         });
       } catch (err) {
         console.error('Email webhook error:', err);
@@ -190,3 +192,16 @@ app.get('/{*splat}', (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
+function getKenyanGreeting() {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Nairobi",
+      hour: "numeric",
+      hour12: false,
+    }).format(new Date())
+  );
+
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
