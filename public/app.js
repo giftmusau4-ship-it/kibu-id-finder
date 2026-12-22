@@ -49,8 +49,7 @@ function buildWhatsAppLink(phone, studentName, regNumber, pickupLocation) {
   const location = pickupLocation || 'the Security Desk';
 
   const message = `${greeting} ${name}, your Kibabii University Student ID (${reg}) has been recovered and is ready for collection at ${location}.`;
-  return "https://wa.me"/ + cleanPhone + "?text=" + encodeURIComponent(message);
-  
+  return 'https://wa.me/' + cleanPhone + '?text=' + encodeURIComponent(message);
 }
 
 // Check Backend AI Status
@@ -77,14 +76,13 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
 
   try {
     const base64Image = await toBase64(file);
-    const extractionPrompt = 'Extract the student name and registration number from this ID card. Reply ONLY with a JSON object in this exact format: {"name": "FULL NAME", "regNo": "REG/NUMBER/YEAR"}';
 
     const response = await fetch('/api/ai-scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         imageBase64: base64Image,
-        prompt: extractionPrompt
+        mimeType: file.type || 'image/jpeg'
       })
     });
 
@@ -94,23 +92,10 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
       return;
     }
 
-    if (!data.result) {
-      statusDiv.textContent = '⚠️ AI returned an empty response. Please type details manually.';
-      return;
-    }
+    if (data.name) nameInput.value = data.name.trim();
+    if (data.reg) regInput.value = data.reg.trim().toUpperCase();
 
-    const jsonMatch = data.result.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      statusDiv.textContent = '⚠️ Unexpected AI format. Please type details manually.';
-      return;
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-
-    if (parsed.name) nameInput.value = parsed.name.trim();
-    if (parsed.regNo) regInput.value = parsed.regNo.trim().toUpperCase();
-
-    if (parsed.name || parsed.regNo) {
+    if (data.name || data.reg) {
       statusDiv.textContent = '✅ ID details extracted! Please verify below.';
     } else {
       statusDiv.textContent = '⚠️ Could not find name or reg number. Please type manually.';
@@ -155,9 +140,9 @@ async function loadStats() {
     const res = await fetch('/api/stats');
     if (!res.ok) return;
     const stats = await res.json();
-    document.getElementById('stat-lost').textContent = stats.lost ?? 0;
-    document.getElementById('stat-found').textContent = stats.found ?? 0;
-    document.getElementById('stat-matched').textContent = stats.matched ?? 0;
+    document.getElementById('stat-lost').textContent = stats.lostCount ?? stats.lost ?? 0;
+    document.getElementById('stat-found').textContent = stats.foundCount ?? stats.found ?? 0;
+    document.getElementById('stat-matched').textContent = stats.matchedCount ?? stats.matched ?? 0;
   } catch (e) {
     console.error('Stats load error:', e);
   }
@@ -208,7 +193,7 @@ document.getElementById('lost-form').addEventListener('submit', async (e) => {
           <p>We haven't logged your card yet, but you will receive an automated Email & WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>
         </div>`;
     } else {
-      resultBox.innerHTML = `<p class="error">❌ ${saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).'}</p>`;
+      resultBox.innerHTML = `<p class="error">❌ ${saveData.error || saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).'}</p>`;
     }
     loadStats();
   } catch (err) {
@@ -257,7 +242,7 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
           <p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
         </div>`;
     } else {
-      matchResults.innerHTML = `<p class="error">❌ ${data.message || 'Unauthorized staff access.'}</p>`;
+      matchResults.innerHTML = `<p class="error">❌ ${data.error || data.message || 'Unauthorized staff access.'}</p>`;
     }
 
     document.getElementById('found-form').reset();
