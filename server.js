@@ -31,7 +31,7 @@ function getKenyanGreeting() {
 app.get('/api/ai-status', (req, res) => {
   res.json({
     online: Boolean(process.env.GEMINI_API_KEY),
-    model: 'gemini-2.5-flash-lite'
+    model: 'gemini-2.5-flash'
   });
 });
 
@@ -53,7 +53,7 @@ app.post('/api/ai-scan', async (req, res) => {
       : imageBase64;
 
     const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-    const endpoint = `https://${host}/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`;
+    const endpoint = `https://${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
     const apiRes = await fetch(endpoint, {
       method: 'POST',
@@ -78,10 +78,23 @@ app.post('/api/ai-scan', async (req, res) => {
     });
 
     const data = await apiRes.json();
+
+    if (!apiRes.ok) {
+      const apiErrMsg = data?.error?.message || `Gemini API HTTP ${apiRes.status}`;
+      console.error('Gemini API error:', apiErrMsg);
+      return res.status(apiRes.status).json({ error: apiErrMsg });
+    }
+
     const rawText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '')
       .replace(/```json|```/g, '')
       .trim();
-    const parsed = JSON.parse(rawText);
+
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      return res.status(500).json({ error: 'AI returned invalid JSON format' });
+    }
+
+    const parsed = JSON.parse(jsonMatch[0]);
 
     res.json({
       success: true,
@@ -90,7 +103,7 @@ app.post('/api/ai-scan', async (req, res) => {
     });
   } catch (err) {
     console.error('AI Scan error:', err);
-    res.status(500).json({ error: 'Failed to scan ID card image' });
+    res.status(500).json({ error: err.message || 'Failed to scan ID card image' });
   }
 });
 
