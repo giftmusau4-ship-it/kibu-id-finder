@@ -29,7 +29,7 @@ async function checkAiStatus() {
   }
 }
 
-// Reusable AI ID Photo Scanner connected to /api/ai-scan
+// Resilient AI ID Photo Scanner connected to /api/ai-scan
 async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, regInput) {
   const file = fileInput.files[0];
   if (!file) return;
@@ -40,7 +40,7 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
 
   try {
     const base64Image = await toBase64(file);
-    const extractionPrompt = 'Read this Kibabii University Student ID card and return ONLY valid JSON with keys "name" (full name on card) and "regNo" (registration number like BCR/0041/24). Do not include markdown or extra text.';
+    const extractionPrompt = 'Extract the student name and registration number from this ID card. Reply ONLY with a JSON object in this exact format: {"name": "FULL NAME", "regNo": "REG/NUMBER/YEAR"}';
 
     const response = await fetch('/api/ai-scan', {
       method: 'POST',
@@ -52,12 +52,24 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
     });
 
     const data = await response.json();
-    if (!response.ok || !data.result) {
-      throw new Error(data.error || 'No AI result');
+    if (!response.ok) {
+      statusDiv.textContent = `⚠️ Server Error: ${data.error || response.statusText}`;
+      return;
     }
 
-    const cleaned = data.result.replace(/```json|```/gi, '').trim();
-    const parsed = JSON.parse(cleaned);
+    if (!data.result) {
+      statusDiv.textContent = '⚠️ AI returned an empty response. Please type details manually.';
+      return;
+    }
+
+    // Safely extract the {...} JSON block even if Gemini includes extra text
+    const jsonMatch = data.result.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      statusDiv.textContent = '⚠️ Unexpected AI format. Please type details manually.';
+      return;
+    }
+
+    const parsed = JSON.parse(jsonMatch[0]);
 
     if (parsed.name) nameInput.value = parsed.name.trim();
     if (parsed.regNo) regInput.value = parsed.regNo.trim().toUpperCase();
@@ -65,11 +77,11 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
     if (parsed.name || parsed.regNo) {
       statusDiv.textContent = '✅ ID details extracted! Please verify below.';
     } else {
-      statusDiv.textContent = '⚠️ Could not clearly read text. Please enter details manually.';
+      statusDiv.textContent = '⚠️ Could not find name or reg number. Please type manually.';
     }
   } catch (err) {
     console.error('AI Scan Error:', err);
-    statusDiv.textContent = '⚠️ Could not read photo clearly. Please type details manually below.';
+    statusDiv.textContent = `⚠️ Scan failed (${err.message}). Please type details manually.`;
   }
 }
 
