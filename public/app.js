@@ -29,7 +29,7 @@ async function checkAiStatus() {
   }
 }
 
-// Resilient AI ID Photo Scanner connected to /api/ai-scan
+// Reusable AI ID Photo Scanner connected to /api/ai-scan
 async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, regInput) {
   const file = fileInput.files[0];
   if (!file) return;
@@ -62,7 +62,6 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
       return;
     }
 
-    // Safely extract the {...} JSON block even if Gemini includes extra text
     const jsonMatch = data.result.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       statusDiv.textContent = '⚠️ Unexpected AI format. Please type details manually.';
@@ -195,7 +194,7 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-staff-password': 'KIBU-2026'
+        'x-staff-password': window.staffPassword || ''
       },
       body: JSON.stringify({ name, reg, office })
     });
@@ -225,7 +224,7 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
           <p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
         </div>`;
     } else {
-      matchResults.innerHTML = `<p class="error">❌ ${data.message || 'Could not log ID.'}</p>`;
+      matchResults.innerHTML = `<p class="error">❌ ${data.message || 'Unauthorized staff access.'}</p>`;
     }
 
     document.getElementById('found-form').reset();
