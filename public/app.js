@@ -16,6 +16,43 @@ function toBase64(file) {
   });
 }
 
+// Get Time-Based Greeting in Africa/Nairobi (EAT)
+function getNairobiGreeting() {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Nairobi',
+      hour: '2-digit',
+      hour12: false
+    }).format(new Date())
+  );
+
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+// Build WhatsApp Notification URL with Nairobi Greeting
+function buildWhatsAppLink(phone, studentName, regNumber, pickupLocation) {
+  const greeting = getNairobiGreeting();
+
+  let cleanPhone = String(phone || '').replace(/\D/g, '');
+  if (cleanPhone.startsWith('0')) {
+    cleanPhone = '254' + cleanPhone.slice(1);
+  } else if (cleanPhone.startsWith('7') || cleanPhone.startsWith('1')) {
+    cleanPhone = '254' + cleanPhone;
+  }
+
+  if (!cleanPhone) return '';
+
+  const name = studentName || 'Student';
+  const reg = regNumber || 'your ID';
+  const location = pickupLocation || 'the Security Desk';
+
+  const message = `${greeting} ${name}, your Kibabii University Student ID (${reg}) has been recovered and is ready for collection at ${location}.`;
+  return "https://wa.me"/ + cleanPhone + "?text=" + encodeURIComponent(message);
+  
+}
+
 // Check Backend AI Status
 async function checkAiStatus() {
   const badge = document.getElementById('ai-status');
@@ -202,12 +239,8 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
 
     if (data.matchedStudent) {
       const student = data.matchedStudent;
-      const cleanPhone = (student.phone || '').replace(/^0/, '254').replace(/\+/g, '');
-      const waText = encodeURIComponent(
-        "Hello " + student.name + ", your Kibabii University Student ID (" + reg + ") has been recovered and is ready for collection at " + office + "."
-      );
-      const waUrl = "https://wa.me/" + cleanPhone + "?text=" + waText;
-      const waLink = cleanPhone
+      const waUrl = buildWhatsAppLink(student.phone, student.name, reg, office);
+      const waLink = waUrl
         ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
         : '';
 
