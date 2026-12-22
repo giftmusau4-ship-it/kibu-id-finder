@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KIBU ID Finder | Kibabii University Lost & Found Student IDs</title>
-  <meta name="description" content="Official Kibabii University (KIBU) Lost & Found Student ID Card System. Check found IDs or register for instant Email and WhatsApp recovery alerts." />
-  <link rel="stylesheet" href="style.css" />
+  <meta name="description" content="Official Kibabii University (KIBU) AI-powered Lost & Found Student ID card recovery system. Check recovered IDs or report a lost card." />
   <meta name="google-site-verification" content="6eubiky09wtCp5-TJ-Ipi62QwxmUwWHgNi1tI964DFU" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="hero-header">
@@ -15,7 +15,7 @@
         <img src="kibu-logo.png" alt="KIBU Crest" class="brand-logo" onerror="this.style.display='none'" />
         <div class="brand-text">
           <h1>Kibabii University (KIBU)</h1>
-          <p>Lost & Found Student ID Card Recovery System</p>
+          <p>AI-Powered Lost & Found Student ID Card System</p>
         </div>
       </div>
       <div id="ai-status" class="badge">System Online</div>
@@ -33,28 +33,41 @@
     <button class="tab-btn" id="security-tab-btn" onclick="handleSecurityTab(event)">🔒 2. Staff / Security Desk</button>
   </nav>
 
-  <!-- Staff Password Modal -->
+  <!-- Security PIN Lock Modal -->
   <div id="pin-modal" class="modal-overlay hidden">
     <div class="modal-card">
-      <h3>🔒 Staff & Security Access</h3>
-      <p class="subtitle">Enter the authorized KIBU Staff Password to log recovered IDs and notify students.</p>
-      <input type="password" id="staff-password-input" placeholder="Enter Staff Password" />
-      <p id="pin-error" class="pin-error hidden">Incorrect password. Access denied.</p>
+      <h3>🔒 Campus Security Access</h3>
+      <p class="subtitle">Enter the authorized Security Desk PIN to log recovered IDs and trigger student alerts.</p>
+      <input type="password" id="security-pin-input" inputmode="numeric" maxlength="6" placeholder="Enter Security PIN" />
+      <p id="pin-error" class="pin-error hidden">Incorrect PIN. Please try again.</p>
       <div class="modal-actions">
         <button type="button" class="btn-secondary" onclick="closePinModal()">Cancel</button>
-        <button type="button" class="btn-primary" onclick="verifyStaffPassword()">Unlock Desk</button>
+        <button type="button" class="btn-primary" onclick="verifySecurityPin()">Unlock Desk</button>
       </div>
     </div>
   </div>
 
   <main>
-    <!-- STUDENT PORTAL -->
+    <!-- TAB 1: STUDENT CHECK / REPORT -->
     <section id="student" class="panel active">
       <div class="card">
         <h2>Student ID Check & Recovery Alert</h2>
-        <p class="subtitle">Enter your <strong>Full Name</strong> and <strong>KIBU Registration Number</strong> to check if your ID has been recovered or register for Email + WhatsApp alerts.</p>
+        <p class="subtitle">Enter your details—or optionally scan a soft copy of your ID—to check if it has been recovered or register for Email + WhatsApp alerts.</p>
         
-        <form id="student-gate-form">
+        <form id="lost-form">
+          <!-- Optional AI Photo Scan -->
+          <div class="form-group" style="background: #f4f7fb; padding: 12px; border-radius: 8px; border: 1px dashed #2b547e; margin-bottom: 16px;">
+            <label for="s-photo" style="font-weight: 600; color: #1a365d; display: block; margin-bottom: 4px;">
+              📷 Auto-Fill with ID Photo (Optional)
+            </label>
+            <small style="display: block; color: #555; margin-bottom: 8px;">
+              Have a soft copy or old photo of your ID? Upload it to auto-fill your details, or skip and type below.
+            </small>
+            <input type="file" id="s-photo" accept="image/*" />
+            <div id="s-scan-status" style="font-size: 0.85rem; margin-top: 6px; font-weight: 500; color: #2b547e;"></div>
+            <img id="s-preview" class="preview hidden" alt="Student ID Preview" />
+          </div>
+
           <div class="form-group">
             <label for="s-name">Full Name (as on Student ID) *</label>
             <input type="text" id="s-name" placeholder="e.g. Gift Musau" required />
@@ -65,25 +78,14 @@
             <input type="text" id="s-reg" placeholder="e.g. BCR/0041/24" required />
           </div>
 
-          <button type="submit" class="btn-primary">Verify & Check My ID Status</button>
-        </form>
-
-        <!-- Dynamic Lookup Result Box -->
-        <div id="lookup-result" class="results-box hidden" style="margin-top: 16px;"></div>
-
-        <!-- Register for Email + WhatsApp Alerts (Shown if ID not found yet) -->
-        <form id="lost-alert-form" class="hidden" style="margin-top: 18px; border-top: 1px solid #ddd; padding-top: 16px;">
-          <h3>Register for Instant Email & WhatsApp Alert</h3>
-          <p class="subtitle">Your ID is not in the found log yet. Leave your contacts below to get notified the moment it is turned in:</p>
-          
           <div class="form-group">
-            <label for="s-email">Email Address *</label>
+            <label for="s-email">University / Personal Email *</label>
             <input type="email" id="s-email" placeholder="e.g. student@students.kibu.ac.ke" required />
           </div>
 
           <div class="form-group">
             <label for="s-phone">WhatsApp Phone Number *</label>
-            <input type="tel" id="s-phone" placeholder="e.g. 0712345678 or 254712345678" required />
+            <input type="tel" id="s-phone" placeholder="e.g. 0712345678" required />
           </div>
 
           <div class="form-group">
@@ -91,24 +93,33 @@
             <input type="text" id="s-location" placeholder="e.g. Main Library, Auditorium B" />
           </div>
 
-          <button type="submit" class="btn-primary">Save Email & WhatsApp Alert</button>
+          <button type="submit" class="btn-primary">Check ID & Register for Alerts</button>
         </form>
+
+        <div id="student-result" class="results-box"></div>
       </div>
     </section>
 
-    <!-- STAFF / SECURITY PORTAL (Protected by Server Password) -->
+    <!-- TAB 2: STAFF / SECURITY DESK -->
     <section id="security" class="panel">
       <div class="card">
         <div class="security-header-row">
-          <h2>Staff Desk: Log Found Student ID</h2>
+          <h2>Staff / Security Desk: Log Found ID</h2>
           <button type="button" class="btn-lock" onclick="lockSecurityTab()">Lock Desk 🔒</button>
         </div>
-        <p class="subtitle">Log a recovered ID card. If the student registered an alert, the system will send an Email and generate a 1-click WhatsApp notification.</p>
+        <p class="subtitle">Upload a photo of a recovered ID card to auto-extract details via AI, match reports, and notify the owner.</p>
         
         <form id="found-form">
           <div class="form-group">
-            <label for="f-name">Full Name on Found ID *</label>
-            <input type="text" id="f-name" placeholder="e.g. Gift Musau" required />
+            <label for="f-photo">Photo of Found Student ID (AI Scan) *</label>
+            <input type="file" id="f-photo" accept="image/*" required />
+            <div id="f-scan-status" style="font-size: 0.85rem; margin-top: 6px; font-weight: 500; color: #2b547e;"></div>
+            <img id="f-preview" class="preview hidden" alt="Found ID Preview" />
+          </div>
+
+          <div class="form-group">
+            <label for="f-name">Name on ID (Auto-filled by AI or manual) *</label>
+            <input type="text" id="f-name" placeholder="Extracted or typed full name" required />
           </div>
 
           <div class="form-group">
@@ -124,143 +135,62 @@
           <button type="submit" class="btn-primary">Log Found ID & Notify Student</button>
         </form>
 
-        <div id="match-results" class="results-box" style="margin-top: 16px;"></div>
+        <div id="match-results" class="results-box"></div>
       </div>
     </section>
   </main>
 
   <footer class="app-footer">
     <p><strong>Kibabii University (KIBU)</strong> — Directorate of ICT & Campus Security Prototype</p>
+
+    <div class="helpline-box">
+      <p>Need assistance reporting or claiming a Student ID?</p>
+      <div class="helpline-actions">
+        <a id="whatsapp-help-btn" href="#" target="_blank" rel="noopener" class="btn-whatsapp">
+          💬 WhatsApp Help Line
+        </a>
+        <a href="tel:+254111462861" class="btn-call">
+          📞 Call +254 111 462 861
+        </a>
+      </div>
+    </div>
+
     <p class="creator-credit">Created & Engineered by <span class="gold-text">Gift Musau</span></p>
-    <p class="privacy-note">Data Privacy Notice: Student records are restricted by registration verification and used strictly for ID card recovery.</p>
+    <p class="privacy-note">Data Privacy Notice: Student records and uploaded ID photos are used strictly for identity verification and card recovery in compliance with university data protection guidelines.</p>
   </footer>
 
+  <script src="app.js"></script>
   <script>
-    let staffToken = null;
+    const SUPPORT_PHONE = "254111462861";
+    const HELP_MESSAGE = encodeURIComponent("Hello KIBU ID Finder Help Desk, I need assistance with my Student ID.");
+    document.getElementById('whatsapp-help-btn').href = "https://wa.me"/ + SUPPORT_PHONE + "?text=" + HELP_MESSAGE;
+    
+
+    const SECURITY_PIN = "2026";
+    let securityUnlocked = false;
     let pendingSecurityEvent = null;
 
-    function switchTab(event, tabId) {
-      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById(tabId).classList.add('active');
-      if (event && event.currentTarget) event.currentTarget.classList.add('active');
-    }
-
-    function isValidKibuReg(reg) {
-      return /^[A-Z]{2,5}\/\d{3,5}\/\d{2,4}$/i.test(reg.trim());
-    }
-
-    function formatKenyanPhone(phone) {
-      let cleaned = phone.replace(/\D/g, '');
-      if (cleaned.startsWith('0')) cleaned = '254' + cleaned.slice(1);
-      if (cleaned.startsWith('7') || cleaned.startsWith('1')) cleaned = '254' + cleaned;
-      return cleaned;
-    }
-
-    async function loadStats() {
-      try {
-        const res = await fetch('/api/stats');
-        const data = await res.json();
-        document.getElementById('stat-lost').textContent = data.lost || 0;
-        document.getElementById('stat-found').textContent = data.found || 0;
-        document.getElementById('stat-matched').textContent = data.matched || 0;
-      } catch (err) {
-        console.error('Stats error:', err);
-      }
-    }
-    loadStats();
-
-    // 1. STUDENT GATE: Check Name + Reg No.
-    document.getElementById('student-gate-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = document.getElementById('s-name').value.trim();
-      const reg = document.getElementById('s-reg').value.trim().toUpperCase();
-      const resultBox = document.getElementById('lookup-result');
-      const alertForm = document.getElementById('lost-alert-form');
-
-      if (!isValidKibuReg(reg)) {
-        resultBox.classList.remove('hidden');
-        alertForm.classList.add('hidden');
-        resultBox.innerHTML = `<p style="color:#b91c1c;"><strong>Access Denied:</strong> Please enter a valid Kibabii University registration number (e.g., <code>BCR/0041/24</code>).</p>`;
-        return;
-      }
-
-      const res = await fetch('/api/student-check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, reg })
-      });
-      const data = await res.json();
-
-      resultBox.classList.remove('hidden');
-      if (data.found) {
-        alertForm.classList.add('hidden');
-        resultBox.innerHTML = `
-          <div style="background:#ecfdf5; border:1px solid #10b981; padding:12px; border-radius:8px; color:#065f46;">
-            <h4 style="margin:0 0 6px;">🎉 Good News, ${data.record.name}!</h4>
-            <p style="margin:0;">Your ID (<strong>${data.record.reg}</strong>) has been recovered and is ready for collection at: <strong>${data.record.office}</strong>.</p>
-          </div>`;
-      } else {
-        resultBox.innerHTML = `
-          <div style="background:#fffbeb; border:1px solid #f59e0b; padding:12px; border-radius:8px; color:#92400e;">
-            <p style="margin:0;"><strong>Verified Student (${reg}):</strong> Your ID has not been turned in yet. Fill in your Email and WhatsApp below to get alerted immediately once found.</p>
-          </div>`;
-        alertForm.classList.remove('hidden');
-      }
-    });
-
-    // 2. SAVE STUDENT EMAIL & WHATSAPP ALERT
-    document.getElementById('lost-alert-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = document.getElementById('s-name').value.trim();
-      const reg = document.getElementById('s-reg').value.trim().toUpperCase();
-      const email = document.getElementById('s-email').value.trim();
-      const phone = formatKenyanPhone(document.getElementById('s-phone').value.trim());
-      const location = document.getElementById('s-location').value.trim();
-
-      const res = await fetch('/api/report-lost', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, reg, email, phone, location })
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        document.getElementById('lookup-result').innerHTML =
-          '<div style="background:#ecfdf5; border:1px solid #10b981; padding:12px; border-radius:8px; color:#065f46;">' +
-          '<strong>✅ Alert Active!</strong> We will notify <strong>' + email + '</strong> and WhatsApp <strong>+' + phone + '</strong> as soon as ID <strong>' + reg + '</strong> is logged by Security.' +
-          '</div>';
-        document.getElementById('lost-alert-form').classList.add('hidden');
-        loadStats();
-      }
-    });
-
-    // 3. STAFF PASSWORD PROTECTION
     function handleSecurityTab(event) {
-      if (staffToken) {
+      if (securityUnlocked) {
         switchTab(event, 'security');
       } else {
         pendingSecurityEvent = event;
         document.getElementById('pin-error').classList.add('hidden');
-        document.getElementById('staff-password-input').value = '';
+        document.getElementById('security-pin-input').value = '';
         document.getElementById('pin-modal').classList.remove('hidden');
+        document.getElementById('security-pin-input').focus();
       }
     }
 
-    async function verifyStaffPassword() {
-      const password = document.getElementById('staff-password-input').value.trim();
-      const res = await fetch('/api/staff-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        staffToken = password;
+    function verifySecurityPin() {
+      const entered = document.getElementById('security-pin-input').value.trim();
+      if (entered === SECURITY_PIN) {
+        securityUnlocked = true;
         document.getElementById('pin-modal').classList.add('hidden');
         document.getElementById('security-tab-btn').textContent = '🔓 2. Staff / Security Desk';
-        if (pendingSecurityEvent) switchTab(pendingSecurityEvent, 'security');
+        if (pendingSecurityEvent) {
+          switchTab(pendingSecurityEvent, 'security');
+        }
       } else {
         document.getElementById('pin-error').classList.remove('hidden');
       }
@@ -271,58 +201,16 @@
     }
 
     function lockSecurityTab() {
-      staffToken = null;
+      securityUnlocked = false;
       document.getElementById('security-tab-btn').textContent = '🔒 2. Staff / Security Desk';
       document.querySelector('.tab-btn').click();
     }
 
-    // 4. STAFF LOG FOUND ID + EMAIL + 1-CLICK WHATSAPP
-    document.getElementById('found-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = document.getElementById('f-name').value.trim();
-      const reg = document.getElementById('f-reg').value.trim().toUpperCase();
-      const office = document.getElementById('f-office').value.trim();
-      const matchBox = document.getElementById('match-results');
-
-      const res = await fetch('/api/log-found', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-staff-password': staffToken
-        },
-        body: JSON.stringify({ name, reg, office })
-      });
-      const data = await res.json();
-
-      if (!data.success) {
-        matchBox.innerHTML = '<p style="color:#b91c1c;">Error: ' + data.message + '</p>';
-        return;
+    document.getElementById('security-pin-input').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifySecurityPin();
       }
-
-      loadStats();
-      if (data.matchedStudent) {
-        const st = data.matchedStudent;
-        const waMsg = encodeURIComponent(
-          'Hello ' + st.name + ', good news! Your Kibabii University Student ID (' + st.reg + ') has been found. Please collect it at: ' + office + '.'
-        );
-        const slash = String.fromCharCode(47);
-        const waUrl = 'https:' + slash + slash + 'wa.me' + slash + st.phone + '?text=' + waMsg;
-
-        matchBox.innerHTML =
-          '<div style="background:#ecfdf5; border:1px solid #10b981; padding:14px; border-radius:8px;">' +
-          '<h4 style="color:#065f46; margin:0 0 8px;">✅ Match Found & Email Sent!</h4>' +
-          '<p style="margin:0 0 12px;">Automated email sent to <strong>' + st.email + '</strong>.</p>' +
-          '<a href="' + waUrl + '" target="_blank" rel="noopener" style="display:inline-block; background:#25D366; color:#fff; font-weight:bold; padding:10px 16px; border-radius:6px; text-decoration:none;">' +
-          '📲 Send WhatsApp Alert to +' + st.phone +
-          '</a>' +
-          '</div>';
-      } else {
-        matchBox.innerHTML =
-          '<div style="background:#f3f4f6; border:1px solid #d1d5db; padding:12px; border-radius:8px;">' +
-          '<strong>ID Logged:</strong> Saved ' + name + ' (' + reg + ') at ' + office + '. No student alert registered yet—when the student checks the portal, they will see where to pick it up.' +
-          '</div>';
-      }
-      document.getElementById('found-form').reset();
     });
   </script>
 </body>
