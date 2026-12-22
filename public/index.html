@@ -33,13 +33,13 @@
     <button class="tab-btn" id="security-tab-btn" onclick="handleSecurityTab(event)">🔒 2. Staff / Security Desk</button>
   </nav>
 
-  <!-- Security PIN Lock Modal -->
+  <!-- Staff Password Modal -->
   <div id="pin-modal" class="modal-overlay hidden">
     <div class="modal-card">
       <h3>🔒 Campus Security Access</h3>
-      <p class="subtitle">Enter the authorized Security Desk PIN to log recovered IDs and trigger student alerts.</p>
-      <input type="password" id="security-pin-input" inputmode="numeric" maxlength="6" placeholder="Enter Security PIN" />
-      <p id="pin-error" class="pin-error hidden">Incorrect PIN. Please try again.</p>
+      <p class="subtitle">Enter the authorized Staff Password to log recovered IDs and trigger student alerts.</p>
+      <input type="password" id="security-pin-input" placeholder="Enter Staff Password" />
+      <p id="pin-error" class="pin-error hidden">Incorrect staff password. Please try again.</p>
       <div class="modal-actions">
         <button type="button" class="btn-secondary" onclick="closePinModal()">Cancel</button>
         <button type="button" class="btn-primary" onclick="verifySecurityPin()">Unlock Desk</button>
@@ -55,7 +55,6 @@
         <p class="subtitle">Enter your details—or optionally scan a soft copy of your ID—to check if it has been recovered or register for Email + WhatsApp alerts.</p>
         
         <form id="lost-form">
-          <!-- Optional AI Photo Scan -->
           <div class="form-group" style="background: #f4f7fb; padding: 12px; border-radius: 8px; border: 1px dashed #2b547e; margin-bottom: 16px;">
             <label for="s-photo" style="font-weight: 600; color: #1a365d; display: block; margin-bottom: 4px;">
               📷 Auto-Fill with ID Photo (Optional)
@@ -163,15 +162,13 @@
   <script>
     const SUPPORT_PHONE = "254111462861";
     const HELP_MESSAGE = encodeURIComponent("Hello KIBU ID Finder Help Desk, I need assistance with my Student ID.");
-    document.getElementById('whatsapp-help-btn').href = "https://wa.me"/ + SUPPORT_PHONE + "?text=" + HELP_MESSAGE;
-    
+    document.getElementById('whatsapp-help-btn').href = "https://wa.me/" + SUPPORT_PHONE + "?text=" + HELP_MESSAGE;
 
-    const SECURITY_PIN = "2026";
-    let securityUnlocked = false;
+    window.staffPassword = "";
     let pendingSecurityEvent = null;
 
     function handleSecurityTab(event) {
-      if (securityUnlocked) {
+      if (window.staffPassword) {
         switchTab(event, 'security');
       } else {
         pendingSecurityEvent = event;
@@ -182,17 +179,29 @@
       }
     }
 
-    function verifySecurityPin() {
+    async function verifySecurityPin() {
       const entered = document.getElementById('security-pin-input').value.trim();
-      if (entered === SECURITY_PIN) {
-        securityUnlocked = true;
-        document.getElementById('pin-modal').classList.add('hidden');
-        document.getElementById('security-tab-btn').textContent = '🔓 2. Staff / Security Desk';
-        if (pendingSecurityEvent) {
-          switchTab(pendingSecurityEvent, 'security');
+      const errorEl = document.getElementById('pin-error');
+      errorEl.classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/staff-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: entered })
+        });
+        if (res.ok) {
+          window.staffPassword = entered;
+          document.getElementById('pin-modal').classList.add('hidden');
+          document.getElementById('security-tab-btn').textContent = '🔓 2. Staff / Security Desk';
+          if (pendingSecurityEvent) {
+            switchTab(pendingSecurityEvent, 'security');
+          }
+        } else {
+          errorEl.classList.remove('hidden');
         }
-      } else {
-        document.getElementById('pin-error').classList.remove('hidden');
+      } catch (e) {
+        errorEl.classList.remove('hidden');
       }
     }
 
@@ -201,7 +210,7 @@
     }
 
     function lockSecurityTab() {
-      securityUnlocked = false;
+      window.staffPassword = "";
       document.getElementById('security-tab-btn').textContent = '🔒 2. Staff / Security Desk';
       document.querySelector('.tab-btn').click();
     }
