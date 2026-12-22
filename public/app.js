@@ -16,37 +16,60 @@ function toBase64(file) {
   });
 }
 
-// Reusable AI ID Photo Scanner for both Student (Optional) and Staff Forms
+// Check Backend AI Status
+async function checkAiStatus() {
+  const badge = document.getElementById('ai-status');
+  if (!badge) return;
+  try {
+    const res = await fetch('/api/ai-status');
+    const data = await res.json();
+    badge.textContent = data.online ? 'System Online (AI Ready)' : 'System Online';
+  } catch (e) {
+    badge.textContent = 'System Online';
+  }
+}
+
+// Reusable AI ID Photo Scanner connected to /api/ai-scan
 async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, regInput) {
   const file = fileInput.files[0];
   if (!file) return;
 
-  // Show preview
   previewImg.src = URL.createObjectURL(file);
   previewImg.classList.remove('hidden');
   statusDiv.textContent = '⏳ Scanning ID photo with Gemini AI...';
 
   try {
     const base64Image = await toBase64(file);
-    const response = await fetch('/api/scan-id', {
+    const extractionPrompt = 'Read this Kibabii University Student ID card and return ONLY valid JSON with keys "name" (full name on card) and "regNo" (registration number like BCR/0041/24). Do not include markdown or extra text.';
+
+    const response = await fetch('/api/ai-scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: base64Image })
+      body: JSON.stringify({
+        imageBase64: base64Image,
+        prompt: extractionPrompt
+      })
     });
 
     const data = await response.json();
+    if (!response.ok || !data.result) {
+      throw new Error(data.error || 'No AI result');
+    }
 
-    if (data.name) nameInput.value = data.name;
-    if (data.regNo) regInput.value = data.regNo;
+    const cleaned = data.result.replace(/```json|```/gi, '').trim();
+    const parsed = JSON.parse(cleaned);
 
-    if (data.name || data.regNo) {
+    if (parsed.name) nameInput.value = parsed.name.trim();
+    if (parsed.regNo) regInput.value = parsed.regNo.trim().toUpperCase();
+
+    if (parsed.name || parsed.regNo) {
       statusDiv.textContent = '✅ ID details extracted! Please verify below.';
     } else {
       statusDiv.textContent = '⚠️ Could not clearly read text. Please enter details manually.';
     }
   } catch (err) {
     console.error('AI Scan Error:', err);
-    statusDiv.textContent = '⚠️ AI scan unavailable right now. Please type details manually.';
+    statusDiv.textContent = '⚠️ Could not read photo clearly. Please type details manually below.';
   }
 }
 
@@ -92,41 +115,52 @@ async function loadStats() {
   }
 }
 
-// Student Form Submission
+// Student Form Submission (/api/student-check + /api/report-lost)
 document.getElementById('lost-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const resultBox = document.getElementById('student-result');
   resultBox.innerHTML = '<p>Checking database & registering report...</p>';
 
-  const payload = {
-    name: document.getElementById('s-name').value.trim(),
-    regNo: document.getElementById('s-reg').value.trim().toUpperCase(),
-    email: document.getElementById('s-email').value.trim(),
-    phone: document.getElementById('s-phone').value.trim(),
-    location: document.getElementById('s-location').value.trim()
-  };
+  const name = document.getElementById('s-name').value.trim();
+  const reg = document.getElementById('s-reg').value.trim().toUpperCase();
+  const email = document.getElementById('s-email').value.trim();
+  const phone = document.getElementById('s-phone').value.trim();
+  const location = document.getElementById('s-location').value.trim();
 
   try {
-    const res = await fetch('/api/report-lost', {
+    const checkRes = await fetch('/api/student-check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ name, reg })
     });
-    const data = await res.json();
+    const checkData = await checkRes.json();
 
-    if (data.matched) {
+    if (checkData.found && checkData.record) {
       resultBox.innerHTML = `
         <div class="alert-success">
           <strong>🎉 Good News! Your Student ID Has Been Found!</strong>
-          <p>Collection Desk: <strong>${data.office || 'Campus Security Desk'}</strong></p>
+          <p>Collection Desk: <strong>${checkData.record.office || 'Campus Security Desk'}</strong></p>
           <p>Please carry your national ID or admission letter when collecting.</p>
         </div>`;
-    } else {
+      loadStats();
+      return;
+    }
+
+    const saveRes = await fetch('/api/report-lost', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, reg, email, phone, location })
+    });
+    const saveData = await saveRes.json();
+
+    if (saveData.success) {
       resultBox.innerHTML = `
         <div class="alert-info">
           <strong>✅ Lost ID Report Registered</strong>
-          <p>We haven't logged your card yet, but you will receive an automated Email & WhatsApp alert at <strong>${payload.email}</strong> as soon as Security scans it.</p>
+          <p>We haven't logged your card yet, but you will receive an automated Email & WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>
         </div>`;
+    } else {
+      resultBox.innerHTML = `<p class="error">❌ ${saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).'}</p>`;
     }
     loadStats();
   } catch (err) {
@@ -134,32 +168,34 @@ document.getElementById('lost-form').addEventListener('submit', async (e) => {
   }
 });
 
-// Staff / Security Form Submission
+// Staff / Security Form Submission (/api/log-found)
 document.getElementById('found-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const matchResults = document.getElementById('match-results');
   matchResults.innerHTML = '<p>Logging found ID and checking for student matches...</p>';
 
-  const payload = {
-    name: document.getElementById('f-name').value.trim(),
-    regNo: document.getElementById('f-reg').value.trim().toUpperCase(),
-    office: document.getElementById('f-office').value.trim()
-  };
+  const name = document.getElementById('f-name').value.trim();
+  const reg = document.getElementById('f-reg').value.trim().toUpperCase();
+  const office = document.getElementById('f-office').value.trim();
 
   try {
-    const res = await fetch('/api/report-found', {
+    const res = await fetch('/api/log-found', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      headers: {
+        'Content-Type': 'application/json',
+        'x-staff-password': 'KIBU-2026'
+      },
+      body: JSON.stringify({ name, reg, office })
     });
     const data = await res.json();
 
-    if (data.matched) {
-      const cleanPhone = (data.studentPhone || '').replace(/^0/, '254').replace(/\+/g, '');
+    if (data.matchedStudent) {
+      const student = data.matchedStudent;
+      const cleanPhone = (student.phone || '').replace(/^0/, '254').replace(/\+/g, '');
       const waText = encodeURIComponent(
-        "Hello " + data.studentName + ", your Kibabii University Student ID (" + payload.regNo + ") has been recovered and is ready for collection at " + payload.office + "."
+        "Hello " + student.name + ", your Kibabii University Student ID (" + reg + ") has been recovered and is ready for collection at " + office + "."
       );
-      const waUrl = "https://wa.me"/+ cleanPhone + "?text=" + waText;
+      const waUrl = "https://wa.me/" + cleanPhone + "?text=" + waText;
       const waLink = cleanPhone
         ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
         : '';
@@ -167,16 +203,19 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
       matchResults.innerHTML = `
         <div class="alert-success">
           <strong>✅ Match Found & Email Alert Sent!</strong>
-          <p>Matched Student: <strong>${data.studentName}</strong> (${data.studentEmail})</p>
+          <p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>
           ${waLink}
         </div>`;
-    } else {
+    } else if (data.success) {
       matchResults.innerHTML = `
         <div class="alert-info">
           <strong>📥 Found ID Logged Successfully</strong>
-          <p>No lost report matched <strong>${payload.regNo}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
+          <p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
         </div>`;
+    } else {
+      matchResults.innerHTML = `<p class="error">❌ ${data.message || 'Could not log ID.'}</p>`;
     }
+
     document.getElementById('found-form').reset();
     document.getElementById('f-preview').classList.add('hidden');
     document.getElementById('f-scan-status').textContent = '';
@@ -186,5 +225,6 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
   }
 });
 
-// Initialize stats on load
+// Initialize on load
+checkAiStatus();
 loadStats();
