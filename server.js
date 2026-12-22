@@ -1,6 +1,5 @@
 const express = require('express');
 const path = require('path');
-const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -44,29 +43,44 @@ app.post('/api/ai-scan', async (req, res) => {
       return res.status(400).json({ error: 'No image provided' });
     }
 
-    if (!process.env.GEMINI_API_KEY) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
       return res.status(503).json({ error: 'GEMINI_API_KEY not configured on server' });
     }
 
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const base64Data = imageBase64.includes(',')
       ? imageBase64.split(',')[1]
       : imageBase64;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: [
-        {
-          inlineData: {
-            data: base64Data,
-            mimeType: mimeType || 'image/jpeg'
+    const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+    const endpoint = `https://${host}/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`;
+
+    const apiRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: mimeType || 'image/jpeg',
+                  data: base64Data
+                }
+              },
+              {
+                text: 'Extract the student full name and Kibabii University registration number from this ID card. Return ONLY valid JSON in this exact format: {"name": "STUDENT NAME", "reg": "REG/NUMBER/YR"}. If not found, leave values as empty strings.'
+              }
+            ]
           }
-        },
-        'Extract the student full name and Kibabii University registration number from this ID card. Return ONLY valid JSON in this exact format: {"name": "STUDENT NAME", "reg": "REG/NUMBER/YR"}. If not found, leave values as empty strings.'
-      ]
+        ]
+      })
     });
 
-    const rawText = (response.text || '').replace(/```json|```/g, '').trim();
+    const data = await apiRes.json();
+    const rawText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+      .replace(/```json|```/g, '')
+      .trim();
     const parsed = JSON.parse(rawText);
 
     res.json({
