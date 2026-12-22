@@ -31,7 +31,7 @@ function getKenyanGreeting() {
 app.get('/api/ai-status', (req, res) => {
   res.json({
     online: Boolean(process.env.GEMINI_API_KEY),
-    model: 'gemini-2.5-flash'
+    model: 'gemini-3.5-flash-lite'
   });
 });
 
@@ -53,7 +53,8 @@ app.post('/api/ai-scan', async (req, res) => {
       : imageBase64;
 
     const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-    const endpoint = `https://${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const endpoint = `https://${host}/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+    
 
     const apiRes = await fetch(endpoint, {
       method: 'POST',
