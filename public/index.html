@@ -229,5 +229,19 @@
       document.getElementById('pin-modal').classList.add('hidden');
     }
 
-    function lockSecurityTab() {
+        function lockSecurityTab() {
       window.staffPassword = "";
+      document.getElementById('security-tab-btn').textContent = '🔒 2. Staff / Security Desk';
+      document.querySelector('.tab-btn').click();
+    }
+
+    document.getElementById('security-pin-input').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifySecurityPin();
+      }
+    });
+  </script>
+</body>
+</html>
+
