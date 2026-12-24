@@ -7,10 +7,33 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// In-memory storage
-let lostReports = [];
-let foundRecords = [];
-let matchedCount = 0;
+// Supabase REST Helper (No extra npm packages needed)
+async function supabaseQuery(table, method = 'GET', query = '', body = null, prefer = 'return=representation') {
+  const baseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const apiKey = process.env.SUPABASE_KEY || '';
+
+  if (!baseUrl || !apiKey) {
+    throw new Error('SUPABASE_URL or SUPABASE_KEY is missing in Render Environment');
+  }
+
+  const url = `${baseUrl}/rest/v1/${table}${query}`;
+  const headers = {
+    apikey: apiKey,
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+    Prefer: prefer
+  };
+
+  const options = { method, headers };
+  if (body) options.body = JSON.stringify(body);
+
+  const res = await fetch(url, options);
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Supabase ${table} error (${res.status}): ${text}`);
+  }
+  return text ? JSON.parse(text) : [];
+}
 
 // Kenyan Time Greeting Helper (Africa/Nairobi)
 function getKenyanGreeting() {
@@ -108,60 +131,91 @@ app.post('/api/ai-scan', async (req, res) => {
 });
 
 // Dashboard Stats Endpoint
-app.get('/api/stats', (req, res) => {
-  res.json({
-    lostCount: lostReports.length,
-    foundCount: foundRecords.length,
-    matchedCount
-  });
+app.get('/api/stats', async (req, res) => {
+  try {
+    const [lostRows, foundRows] = await Promise.all([
+      supabaseQuery('lost_reports', 'GET', '?select=reg'),
+      supabaseQuery('found_records', 'GET', '?select=id,matched')
+    ]);
+
+    const matchedCount = foundRows.filter((row) => row.matched).length;
+
+    res.json({
+      lostCount: lostRows.length,
+      foundCount: foundRows.length,
+      matchedCount
+    });
+  } catch (err) {
+    console.error('Stats error:', err.message);
+    res.json({ lostCount: 0, foundCount: 0, matchedCount: 0 });
+  }
 });
 
 // Student Check Status Endpoint
-app.post('/api/student-check', (req, res) => {
-  const { reg } = req.body;
-  if (!reg) {
-    return res.status(400).json({ error: 'Registration number is required' });
-  }
+app.post('/api/student-check', async (req, res) => {
+  try {
+    const { reg } = req.body;
+    if (!reg) {
+      return res.status(400).json({ error: 'Registration number is required' });
+    }
 
-  const cleanReg = reg.trim().toUpperCase();
-  const found = foundRecords.find((item) => item.reg === cleanReg);
+    const cleanReg = reg.trim().toUpperCase();
+    const rows = await supabaseQuery(
+      'found_records',
+      'GET',
+      `?reg=eq.${encodeURIComponent(cleanReg)}&order=created_at.desc&limit=1`
+    );
 
-  if (found) {
-    return res.json({ found: true, record: found });
+    if (rows.length > 0) {
+      return res.json({ found: true, record: rows[0] });
+    }
+    res.json({ found: false });
+  } catch (err) {
+    console.error('Student check error:', err.message);
+    res.status(500).json({ error: 'Database check failed' });
   }
-  res.json({ found: false });
 });
 
 // Report Lost ID Endpoint
-app.post('/api/report-lost', (req, res) => {
-  const { name, reg, email, phone } = req.body;
-  if (!name || !reg || !email) {
-    return res.status(400).json({ error: 'Name, registration number, and email are required' });
+app.post('/api/report-lost', async (req, res) => {
+  try {
+    const { name, reg, email, phone, location } = req.body;
+    if (!name || !reg || !email) {
+      return res.status(400).json({ error: 'Name, registration number, and email are required' });
+    }
+
+    const cleanReg = reg.trim().toUpperCase();
+
+    await supabaseQuery(
+      'lost_reports',
+      'POST',
+      '?on_conflict=reg',
+      {
+        reg: cleanReg,
+        name: name.trim(),
+        email: email.trim(),
+        phone: (phone || '').trim(),
+        location: (location || '').trim()
+      },
+      'resolution=merge-duplicates,return=representation'
+    );
+
+    const foundRows = await supabaseQuery(
+      'found_records',
+      'GET',
+      `?reg=eq.${encodeURIComponent(cleanReg)}&order=created_at.desc&limit=1`
+    );
+
+    const alreadyFound = foundRows[0] || null;
+    res.json({
+      success: true,
+      alreadyFound: Boolean(alreadyFound),
+      record: alreadyFound
+    });
+  } catch (err) {
+    console.error('Report lost error:', err.message);
+    res.status(500).json({ error: 'Failed to save lost ID report' });
   }
-
-  const cleanReg = reg.trim().toUpperCase();
-  const existingIndex = lostReports.findIndex((r) => r.reg === cleanReg);
-
-  const report = {
-    name: name.trim(),
-    reg: cleanReg,
-    email: email.trim(),
-    phone: (phone || '').trim(),
-    date: new Date().toISOString()
-  };
-
-  if (existingIndex >= 0) {
-    lostReports[existingIndex] = report;
-  } else {
-    lostReports.push(report);
-  }
-
-  const alreadyFound = foundRecords.find((f) => f.reg === cleanReg);
-  res.json({
-    success: true,
-    alreadyFound: Boolean(alreadyFound),
-    record: alreadyFound || null
-  });
 });
 
 // Staff Login Verification Endpoint
@@ -176,76 +230,83 @@ app.post('/api/staff-login', (req, res) => {
 });
 
 // Staff Log Found ID Endpoint
-app.post('/api/log-found', (req, res) => {
-  const password = req.headers['x-staff-password'];
-  const validPassword = process.env.STAFF_PASSWORD || 'kibu2025';
+app.post('/api/log-found', async (req, res) => {
+  try {
+    const password = req.headers['x-staff-password'];
+    const validPassword = process.env.STAFF_PASSWORD || 'kibu2025';
 
-  if (password !== validPassword) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+    if (password !== validPassword) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
 
-  const { name, reg, office } = req.body;
-  if (!reg || !office) {
-    return res.status(400).json({ error: 'Registration number and pickup office are required' });
-  }
+    const { name, reg, office } = req.body;
+    if (!reg || !office) {
+      return res.status(400).json({ error: 'Registration number and pickup office are required' });
+    }
 
-  const cleanReg = reg.trim().toUpperCase();
-  const foundEntry = {
-    name: (name || 'Student').trim(),
-    reg: cleanReg,
-    office: office.trim(),
-    date: new Date().toISOString()
-  };
+    const cleanReg = reg.trim().toUpperCase();
 
-  foundRecords.push(foundEntry);
+    const lostRows = await supabaseQuery(
+      'lost_reports',
+      'GET',
+      `?reg=eq.${encodeURIComponent(cleanReg)}&limit=1`
+    );
+    const matchedStudent = lostRows[0] || null;
 
-  const matchedStudent = lostReports.find((r) => r.reg === cleanReg);
+    await supabaseQuery('found_records', 'POST', '', {
+      name: (name || 'Student').trim(),
+      reg: cleanReg,
+      office: office.trim(),
+      matched: Boolean(matchedStudent)
+    });
 
-  if (matchedStudent) {
-    matchedCount++;
-  }
+    // Respond immediately so the button never freezes
+    res.json({ success: true, matchedStudent });
 
-  // Respond immediately so the button never freezes
-  res.json({ success: true, matchedStudent: matchedStudent || null });
+    // Send email notification in the background
+    const GAS_EMAIL_URL = process.env.GAS_EMAIL_URL;
+    if (matchedStudent && GAS_EMAIL_URL) {
+      const greeting = getKenyanGreeting();
+      const plainMessage = `${greeting} ${matchedStudent.name},\n\nGood news! Your Kibabii University Student ID (${cleanReg}) has been found and handed over to: ${office.trim()}.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office`;
 
-  // Send email notification in the background
-  const GAS_EMAIL_URL = process.env.GAS_EMAIL_URL;
-  if (matchedStudent && GAS_EMAIL_URL) {
-    const greeting = getKenyanGreeting();
-    const plainMessage = `${greeting} ${matchedStudent.name},\n\nGood news! Your Kibabii University Student ID (${cleanReg}) has been found and handed over to: ${foundEntry.office}.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office`;
+      const htmlTemplate = [
+        '<div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">',
+        '  <div style="background: #0B2545; color: #ffffff; padding: 18px 20px; border-bottom: 4px solid #D4AF37;">',
+        '    <h2 style="margin: 0; font-size: 18px;">KIBU ID Finder</h2>',
+        '    <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kibabii University Lost &amp; Found Notification</p>',
+        '  </div>',
+        '  <div style="padding: 20px; color: #1e293b; line-height: 1.5;">',
+        `    <p style="margin-top: 0;"><strong>${greeting} ${matchedStudent.name},</strong></p>`,
+        '    <p>Good news! Your Kibabii University Student ID has been recovered and logged at the security desk.</p>',
+        '    <div style="background: #f8fafc; border-left: 4px solid #D4AF37; padding: 12px 15px; margin: 16px 0; border-radius: 4px;">',
+        `      <p style="margin: 4px 0;"><strong>Registration No:</strong> ${cleanReg}</p>`,
+        `      <p style="margin: 4px 0;"><strong>Pickup Office:</strong> ${office.trim()}</p>`,
+        '      <p style="margin: 4px 0;"><strong>Status:</strong> Ready for Collection</p>',
+        '    </div>',
+        '    <p style="font-size: 14px;"><strong>What to bring:</strong> Please carry your National ID, Admission Letter, or log in to your Student Portal at the desk to verify your identity.</p>',
+        '    <p style="margin-bottom: 0; font-size: 13px; color: #64748b;">Regards,<br><strong>KIBU Lost &amp; Found Office</strong></p>',
+        '  </div>',
+        '</div>'
+      ].join('');
 
-    const htmlTemplate = [
-      '<div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">',
-      '  <div style="background: #0B2545; color: #ffffff; padding: 18px 20px; border-bottom: 4px solid #D4AF37;">',
-      '    <h2 style="margin: 0; font-size: 18px;">KIBU ID Finder</h2>',
-      '    <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kibabii University Lost &amp; Found Notification</p>',
-      '  </div>',
-      '  <div style="padding: 20px; color: #1e293b; line-height: 1.5;">',
-      `    <p style="margin-top: 0;"><strong>${greeting} ${matchedStudent.name},</strong></p>`,
-      '    <p>Good news! Your Kibabii University Student ID has been recovered and logged at the security desk.</p>',
-      '    <div style="background: #f8fafc; border-left: 4px solid #D4AF37; padding: 12px 15px; margin: 16px 0; border-radius: 4px;">',
-      `      <p style="margin: 4px 0;"><strong>Registration No:</strong> ${cleanReg}</p>`,
-      `      <p style="margin: 4px 0;"><strong>Pickup Office:</strong> ${foundEntry.office}</p>`,
-      '      <p style="margin: 4px 0;"><strong>Status:</strong> Ready for Collection</p>',
-      '    </div>',
-      '    <p style="font-size: 14px;"><strong>What to bring:</strong> Please carry your National ID, Admission Letter, or log in to your Student Portal at the desk to verify your identity.</p>',
-      '    <p style="margin-bottom: 0; font-size: 13px; color: #64748b;">Regards,<br><strong>KIBU Lost &amp; Found Office</strong></p>',
-      '  </div>',
-      '</div>'
-    ].join('');
-
-    fetch(GAS_EMAIL_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        to: matchedStudent.email,
-        subject: 'KIBU ID Found: ' + cleanReg,
-        body: plainMessage,
-        message: plainMessage,
-        htmlBody: htmlTemplate
-      })
-    }).catch((err) => console.error('Email webhook error:', err));
+      fetch(GAS_EMAIL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({
+          to: matchedStudent.email,
+          subject: 'KIBU ID Found: ' + cleanReg,
+          body: plainMessage,
+          message: plainMessage,
+          htmlBody: htmlTemplate
+        })
+      }).catch((err) => console.error('Email webhook error:', err));
+    }
+  } catch (err) {
+    console.error('Log found error:', err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to log found ID' });
+    }
   }
 });
 
