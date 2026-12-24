@@ -257,3 +257,11 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
 // Initialize on load
 checkAiStatus();
 loadStats();
+document.addEventListener("DOMContentLoaded", () => {
+  const box = document.getElementById("studentGreeting"), nameEl = document.getElementById("s-name"), formEl = document.getElementById("lost-form");
+  const saved = localStorage.getItem("kibuStudentName");
+  if (saved && box) { box.textContent = `Welcome back, ${saved}!`; box.style.display = "block"; }
+  const save = () => { if (nameEl && nameEl.value.trim()) localStorage.setItem("kibuStudentName", nameEl.value.trim()); };
+  if (nameEl) nameEl.addEventListener("change", save);
+  if (formEl) formEl.addEventListener("submit", save);
+});
