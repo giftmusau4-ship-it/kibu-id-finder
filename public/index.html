@@ -75,7 +75,18 @@
       <div class="card">
         <h2>Student ID Check & Recovery Alert</h2>
         <p class="subtitle">Enter your details—or optionally scan a soft copy of your ID—to check if it has been recovered or register for Email + WhatsApp alerts.</p>
-        
+                <!-- Quick Status Check Box -->
+        <div style="background: #f0f6ff; border: 1px solid #c3dafe; border-radius: 8px; padding: 14px; margin-bottom: 18px;">
+          <label for="quick-reg" style="font-weight: 700; color: #0b2545; display: block; margin-bottom: 6px;">
+            🔍 Quick Check: Was My ID Already Found?
+          </label>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="quick-reg" placeholder="Enter Reg No. (e.g. BCR/0041/24)" style="flex: 1; margin: 0;" />
+            <button type="button" id="quick-check-btn" class="btn-primary" style="width: auto; padding: 10px 16px; margin: 0;">Check</button>
+          </div>
+          <div id="quick-check-result" style="margin-top: 8px; font-size: 0.9rem;"></div>
+        </div>
+
         <form id="lost-form">
           <div class="form-group" style="background: #f4f7fb; padding: 12px; border-radius: 8px; border: 1px dashed #2b547e; margin-bottom: 16px;">
             <label for="s-photo" style="font-weight: 600; color: #1a365d; display: block; margin-bottom: 4px;">
