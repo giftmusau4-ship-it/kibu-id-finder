@@ -204,8 +204,15 @@ document.getElementById('lost-form').addEventListener('submit', async (e) => {
 // Staff / Security Form Submission (/api/log-found)
 document.getElementById('found-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalText = submitBtn.textContent;
+  submitBtn.disabled = true;
+  submitBtn.textContent = '⏳ Logging ID & Checking Matches...';
+
   const matchResults = document.getElementById('match-results');
-  matchResults.innerHTML = '<p>Logging found ID and checking for student matches...</p>';
+  matchResults.innerHTML = '<p style="color:#1e40af;font-weight:600;">Logging found ID and checking for student matches...</p>';
+  matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
 
   const name = document.getElementById('f-name').value.trim();
   const reg = document.getElementById('f-reg').value.trim().toUpperCase();
@@ -248,11 +255,17 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
     document.getElementById('found-form').reset();
     document.getElementById('f-preview').classList.add('hidden');
     document.getElementById('f-scan-status').textContent = '';
+        submitBtn.disabled = false;
+    submitBtn.textContent = originalText;
+    matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     loadStats();
   } catch (err) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalText;
     matchResults.innerHTML = '<p class="error">❌ Error logging found ID. Please check server connection.</p>';
   }
 });
+
 
 // Initialize on load
 checkAiStatus();
