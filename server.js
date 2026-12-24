@@ -54,7 +54,6 @@ app.post('/api/ai-scan', async (req, res) => {
 
     const host = ['generativelanguage', 'googleapis', 'com'].join('.');
     const endpoint = `https://${host}/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
-    
 
     const apiRes = await fetch(endpoint, {
       method: 'POST',
@@ -177,7 +176,7 @@ app.post('/api/staff-login', (req, res) => {
 });
 
 // Staff Log Found ID Endpoint
-app.post('/api/log-found', async (req, res) => {
+app.post('/api/log-found', (req, res) => {
   const password = req.headers['x-staff-password'];
   const validPassword = process.env.STAFF_PASSWORD || 'kibu2025';
 
@@ -204,51 +203,50 @@ app.post('/api/log-found', async (req, res) => {
 
   if (matchedStudent) {
     matchedCount++;
-
-    const GAS_EMAIL_URL = process.env.GAS_EMAIL_URL;
-    if (GAS_EMAIL_URL) {
-      const greeting = getKenyanGreeting();
-      const plainMessage = `${greeting} ${matchedStudent.name},\n\nGood news! Your Kibabii University Student ID (${cleanReg}) has been found and handed over to: ${foundEntry.office}.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office`;
-
-      const htmlTemplate = [
-        '<div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">',
-        '  <div style="background: #0B2545; color: #ffffff; padding: 18px 20px; border-bottom: 4px solid #D4AF37;">',
-        '    <h2 style="margin: 0; font-size: 18px;">KIBU ID Finder</h2>',
-        '    <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kibabii University Lost &amp; Found Notification</p>',
-        '  </div>',
-        '  <div style="padding: 20px; color: #1e293b; line-height: 1.5;">',
-        `    <p style="margin-top: 0;"><strong>${greeting} ${matchedStudent.name},</strong></p>`,
-        '    <p>Good news! Your Kibabii University Student ID has been recovered and logged at the security desk.</p>',
-        '    <div style="background: #f8fafc; border-left: 4px solid #D4AF37; padding: 12px 15px; margin: 16px 0; border-radius: 4px;">',
-        `      <p style="margin: 4px 0;"><strong>Registration No:</strong> ${cleanReg}</p>`,
-        `      <p style="margin: 4px 0;"><strong>Pickup Office:</strong> ${foundEntry.office}</p>`,
-        '      <p style="margin: 4px 0;"><strong>Status:</strong> Ready for Collection</p>',
-        '    </div>',
-        '    <p style="font-size: 14px;"><strong>What to bring:</strong> Please carry your National ID, Admission Letter, or log in to your Student Portal at the desk to verify your identity.</p>',
-        '    <p style="margin-bottom: 0; font-size: 13px; color: #64748b;">Regards,<br><strong>KIBU Lost &amp; Found Office</strong></p>',
-        '  </div>',
-        '</div>'
-      ].join('');
-
-      try {
-        await fetch(GAS_EMAIL_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            to: matchedStudent.email,
-            subject: 'KIBU ID Found: ' + cleanReg,
-            body: plainMessage,
-            message: plainMessage,
-            htmlBody: htmlTemplate
-          })
-        });
-      } catch (err) {
-        console.error('Email webhook error:', err);
-      }
-    }
   }
 
+  // Respond immediately so the button never freezes
   res.json({ success: true, matchedStudent: matchedStudent || null });
+
+  // Send email notification in the background
+  const GAS_EMAIL_URL = process.env.GAS_EMAIL_URL;
+  if (matchedStudent && GAS_EMAIL_URL) {
+    const greeting = getKenyanGreeting();
+    const plainMessage = `${greeting} ${matchedStudent.name},\n\nGood news! Your Kibabii University Student ID (${cleanReg}) has been found and handed over to: ${foundEntry.office}.\n\nPlease visit the office with a valid verification document to collect it.\n\nRegards,\nKIBU Lost & Found Office`;
+
+    const htmlTemplate = [
+      '<div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">',
+      '  <div style="background: #0B2545; color: #ffffff; padding: 18px 20px; border-bottom: 4px solid #D4AF37;">',
+      '    <h2 style="margin: 0; font-size: 18px;">KIBU ID Finder</h2>',
+      '    <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kibabii University Lost &amp; Found Notification</p>',
+      '  </div>',
+      '  <div style="padding: 20px; color: #1e293b; line-height: 1.5;">',
+      `    <p style="margin-top: 0;"><strong>${greeting} ${matchedStudent.name},</strong></p>`,
+      '    <p>Good news! Your Kibabii University Student ID has been recovered and logged at the security desk.</p>',
+      '    <div style="background: #f8fafc; border-left: 4px solid #D4AF37; padding: 12px 15px; margin: 16px 0; border-radius: 4px;">',
+      `      <p style="margin: 4px 0;"><strong>Registration No:</strong> ${cleanReg}</p>`,
+      `      <p style="margin: 4px 0;"><strong>Pickup Office:</strong> ${foundEntry.office}</p>`,
+      '      <p style="margin: 4px 0;"><strong>Status:</strong> Ready for Collection</p>',
+      '    </div>',
+      '    <p style="font-size: 14px;"><strong>What to bring:</strong> Please carry your National ID, Admission Letter, or log in to your Student Portal at the desk to verify your identity.</p>',
+      '    <p style="margin-bottom: 0; font-size: 13px; color: #64748b;">Regards,<br><strong>KIBU Lost &amp; Found Office</strong></p>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    fetch(GAS_EMAIL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        to: matchedStudent.email,
+        subject: 'KIBU ID Found: ' + cleanReg,
+        body: plainMessage,
+        message: plainMessage,
+        htmlBody: htmlTemplate
+      })
+    }).catch((err) => console.error('Email webhook error:', err));
+  }
 });
 
 // Express 5 Catch-all Route
