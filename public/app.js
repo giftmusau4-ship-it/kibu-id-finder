@@ -265,3 +265,221 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
     loadStats();
   } catch (err) {
     if (err.name === 'AbortError') {
+// Student Form Submission (/api/student-check + /api/report-lost)
+document.getElementById('lost-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const resultBox = document.getElementById('student-result');
+  resultBox.textContent = 'Checking database & registering report...';
+
+  const name = document.getElementById('s-name').value.trim();
+  const reg = document.getElementById('s-reg').value.trim().toUpperCase();
+  const email = document.getElementById('s-email').value.trim();
+  const phone = document.getElementById('s-phone').value.trim();
+  const location = document.getElementById('s-location').value.trim();
+
+  try {
+    const checkRes = await fetch('/api/student-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, reg })
+    });
+    const checkData = await checkRes.json();
+
+    if (checkData.found && checkData.record) {
+      resultBox.innerHTML = [
+        '<div class="alert-success">',
+        '<strong>🎉 Good News! Your Student ID Has Been Found!</strong>',
+        `<p>Collection Desk: <strong>${checkData.record.office || 'Campus Security Desk'}</strong></p>`,
+        '<p>Please carry your national ID or admission letter when collecting.</p>',
+        '</div>'
+      ].join('');
+      loadStats();
+      return;
+    }
+
+    const saveRes = await fetch('/api/report-lost', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, reg, email, phone, location })
+    });
+    const saveData = await saveRes.json();
+
+    if (saveData.success) {
+      resultBox.innerHTML = [
+        '<div class="alert-info">',
+        '<strong>✅ Lost ID Report Registered</strong>',
+        `<p>We haven't logged your card yet, but you will receive an automated Email &amp; WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>`,
+        '</div>'
+      ].join('');
+    } else {
+      resultBox.textContent = '❌ ' + (saveData.error || saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).');
+    }
+    loadStats();
+  } catch (err) {
+    resultBox.textContent = '❌ Error submitting report. Please try again.';
+  }
+});
+
+// Staff / Security Form Submission (/api/log-found)
+document.getElementById('found-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalText = submitBtn.textContent;
+  submitBtn.disabled = true;
+  submitBtn.textContent = '⏳ Logging ID & Checking Matches...';
+
+  const matchResults = document.getElementById('match-results');
+  matchResults.textContent = 'Logging found ID and checking for student matches...';
+  matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  const name = document.getElementById('f-name').value.trim();
+  const reg = document.getElementById('f-reg').value.trim().toUpperCase();
+  const office = document.getElementById('f-office').value.trim();
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const res = await fetch('/api/log-found', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-staff-password': window.staffPassword || localStorage.getItem('staffPassword') || ''
+      },
+      signal: controller.signal,
+      body: JSON.stringify({ name, reg, office })
+    });
+    const data = await res.json();
+
+    if (data.matchedStudent) {
+      const student = data.matchedStudent;
+      const waUrl = buildWhatsAppLink(student.phone, student.name, reg, office);
+      const waLink = waUrl
+        ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
+        : '';
+
+      matchResults.innerHTML = [
+        '<div class="alert-success">',
+        '<strong>✅ Match Found &amp; Email Alert Sent!</strong>',
+        `<p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>`,
+        waLink,
+        '</div>'
+      ].join('');
+      document.getElementById('found-form').reset();
+      document.getElementById('f-preview').classList.add('hidden');
+      document.getElementById('f-scan-status').textContent = '';
+    } else if (data.success) {
+      matchResults.innerHTML = [
+        '<div class="alert-info">',
+        '<strong>📥 Found ID Logged Successfully</strong>',
+        `<p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>`,
+        '</div>'
+      ].join('');
+      document.getElementById('found-form').reset();
+      document.getElementById('f-preview').classList.add('hidden');
+      document.getElementById('f-scan-status').textContent = '';
+    } else {
+      matchResults.textContent = '❌ ' + (data.error || data.message || 'Unauthorized staff access.');
+    }
+
+    matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    loadStats();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      matchResults.textContent = '⏳ Server took too long to wake up. Tap the button again now that it is awake.';
+    } else {
+      matchResults.textContent = '❌ Error logging found ID. Please check server connection.';
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalText;
+  }
+});
+
+// Initialize on load
+checkAiStatus();
+loadStats();
+
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.getElementById('studentGreeting');
+  const nameEl = document.getElementById('s-name');
+  const formEl = document.getElementById('lost-form');
+  const saved = localStorage.getItem('kibuStudentName');
+  if (saved && box) {
+    box.textContent = `Welcome back, ${saved}!`;
+    box.style.display = 'block';
+  }
+  const save = () => {
+    if (nameEl && nameEl.value.trim()) localStorage.setItem('kibuStudentName', nameEl.value.trim());
+  };
+  if (nameEl) nameEl.addEventListener('change', save);
+  if (formEl) formEl.addEventListener('submit', save);
+});
+
+// Quick Status Check by Registration Number
+const quickCheckBtn = document.getElementById('quick-check-btn');
+const quickRegInput = document.getElementById('quick-reg');
+const quickResult = document.getElementById('quick-check-result');
+
+if (quickCheckBtn && quickRegInput && quickResult) {
+  const runQuickCheck = async () => {
+    const reg = quickRegInput.value.trim();
+    if (!reg) {
+      quickResult.textContent = 'Please enter your registration number first.';
+      return;
+    }
+    quickResult.textContent = 'Checking campus records...';
+    try {
+      const res = await fetch('/api/student-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reg })
+      });
+      const data = await res.json();
+      if (data.found && data.record) {
+        quickResult.innerHTML = [
+          '<div style="background:#dcfce7;color:#14532d;padding:10px;border-radius:6px;border-left:4px solid #16a34a;">',
+          `<strong>✅ ID Found!</strong> Ready for pickup at <strong>${data.record.office}</strong> (Reg: ${data.record.reg}).`,
+          '</div>'
+        ].join('');
+      } else {
+        const regField = document.getElementById('s-reg');
+        if (regField && !regField.value) regField.value = reg.toUpperCase();
+        quickResult.innerHTML = [
+          '<div style="background:#fef3c7;color:#78350f;padding:10px;border-radius:6px;border-left:4px solid #d97706;">',
+          '<strong>⏳ Not logged yet.</strong> Fill out the alert form below so we notify you via Email &amp; WhatsApp as soon as it is found.',
+          '</div>'
+        ].join('');
+      }
+    } catch (err) {
+      quickResult.textContent = 'Connection error. Please try again.';
+    }
+  };
+
+  quickCheckBtn.addEventListener('click', runQuickCheck);
+  quickRegInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runQuickCheck();
+    }
+  });
+}
+
+// Optional Rear Camera Scan for Staff / Security Desk
+function openCameraFor(targetInputId) {
+  const cam = document.createElement('input');
+  cam.type = 'file';
+  cam.accept = 'image/*';
+  cam.capture = 'environment';
+  cam.onchange = () => {
+    const target = document.getElementById(targetInputId);
+    if (target && cam.files && cam.files[0]) {
+      const dt = new DataTransfer();
+      dt.items.add(cam.files[0]);
+      target.files = dt.files;
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+  cam.click();
+}
