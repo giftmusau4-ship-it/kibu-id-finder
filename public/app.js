@@ -70,9 +70,13 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
   const file = fileInput.files[0];
   if (!file) return;
 
-  previewImg.src = URL.createObjectURL(file);
-  previewImg.classList.remove('hidden');
-  statusDiv.textContent = '⏳ Scanning ID photo with Gemini AI...';
+  if (previewImg) {
+    previewImg.src = URL.createObjectURL(file);
+    previewImg.classList.remove('hidden');
+  }
+  if (statusDiv) {
+    statusDiv.textContent = '⏳ Scanning ID photo with Gemini AI...';
+  }
 
   try {
     const base64Image = await toBase64(file);
@@ -88,21 +92,21 @@ async function handleIdPhotoScan(fileInput, previewImg, statusDiv, nameInput, re
 
     const data = await response.json();
     if (!response.ok) {
-      statusDiv.textContent = `⚠️ Server Error: ${data.error || response.statusText}`;
+      if (statusDiv) statusDiv.textContent = `⚠️ Server Error: ${data.error || response.statusText}`;
       return;
     }
 
-    if (data.name) nameInput.value = data.name.trim();
-    if (data.reg) regInput.value = data.reg.trim().toUpperCase();
+    if (data.name && nameInput) nameInput.value = data.name.trim();
+    if (data.reg && regInput) regInput.value = data.reg.trim().toUpperCase();
 
-    if (data.name || data.reg) {
-      statusDiv.textContent = '✅ ID details extracted! Please verify below.';
-    } else {
-      statusDiv.textContent = '⚠️ Could not find name or reg number. Please type manually.';
+    if (statusDiv) {
+      statusDiv.textContent = (data.name || data.reg)
+        ? '✅ ID details extracted! Please verify below.'
+        : '⚠️ Could not find name or reg number. Please type manually.';
     }
   } catch (err) {
     console.error('AI Scan Error:', err);
-    statusDiv.textContent = `⚠️ Scan failed (${err.message}). Please type details manually.`;
+    if (statusDiv) statusDiv.textContent = `⚠️ Scan failed (${err.message}). Please type details manually.`;
   }
 }
 
@@ -140,262 +144,157 @@ async function loadStats() {
     const res = await fetch('/api/stats');
     if (!res.ok) return;
     const stats = await res.json();
-    document.getElementById('stat-lost').textContent = stats.lostCount ?? stats.lost ?? 0;
-    document.getElementById('stat-found').textContent = stats.foundCount ?? stats.found ?? 0;
-    document.getElementById('stat-matched').textContent = stats.matchedCount ?? stats.matched ?? 0;
+    const lostEl = document.getElementById('stat-lost');
+    const foundEl = document.getElementById('stat-found');
+    const matchedEl = document.getElementById('stat-matched');
+    if (lostEl) lostEl.textContent = stats.lostCount ?? stats.lost ?? 0;
+    if (foundEl) foundEl.textContent = stats.foundCount ?? stats.found ?? 0;
+    if (matchedEl) matchedEl.textContent = stats.matchedCount ?? stats.matched ?? 0;
   } catch (e) {
     console.error('Stats load error:', e);
   }
 }
-
 // Student Form Submission (/api/student-check + /api/report-lost)
-document.getElementById('lost-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const resultBox = document.getElementById('student-result');
-  resultBox.innerHTML = '<p>Checking database & registering report...</p>';
+const lostForm = document.getElementById('lost-form');
+if (lostForm) {
+  lostForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const resultBox = document.getElementById('student-result');
+    resultBox.textContent = 'Checking database & registering report...';
 
-  const name = document.getElementById('s-name').value.trim();
-  const reg = document.getElementById('s-reg').value.trim().toUpperCase();
-  const email = document.getElementById('s-email').value.trim();
-  const phone = document.getElementById('s-phone').value.trim();
-  const location = document.getElementById('s-location').value.trim();
+    const name = document.getElementById('s-name').value.trim();
+    const reg = document.getElementById('s-reg').value.trim().toUpperCase();
+    const email = document.getElementById('s-email').value.trim();
+    const phone = document.getElementById('s-phone').value.trim();
+    const location = document.getElementById('s-location').value.trim();
 
-  try {
-    const checkRes = await fetch('/api/student-check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, reg })
-    });
-    const checkData = await checkRes.json();
+    try {
+      const checkRes = await fetch('/api/student-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, reg })
+      });
+      const checkData = await checkRes.json();
 
-    if (checkData.found && checkData.record) {
-      resultBox.innerHTML = `
-        <div class="alert-success">
-          <strong>🎉 Good News! Your Student ID Has Been Found!</strong>
-          <p>Collection Desk: <strong>${checkData.record.office || 'Campus Security Desk'}</strong></p>
-          <p>Please carry your national ID or admission letter when collecting.</p>
-        </div>`;
+      if (checkData.found && checkData.record) {
+        resultBox.innerHTML = [
+          '<div class="alert-success">',
+          '<strong>🎉 Good News! Your Student ID Has Been Found!</strong>',
+          `<p>Collection Desk: <strong>${checkData.record.office || 'Campus Security Desk'}</strong></p>`,
+          '<p>Please carry your national ID or admission letter when collecting.</p>',
+          '</div>'
+        ].join('');
+        loadStats();
+        return;
+      }
+
+      const saveRes = await fetch('/api/report-lost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, reg, email, phone, location })
+      });
+      const saveData = await saveRes.json();
+
+      if (saveData.success) {
+        resultBox.innerHTML = [
+          '<div class="alert-info">',
+          '<strong>✅ Lost ID Report Registered</strong>',
+          `<p>We haven't logged your card yet, but you will receive an automated Email &amp; WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>`,
+          '</div>'
+        ].join('');
+      } else {
+        resultBox.textContent = '❌ ' + (saveData.error || saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).');
+      }
       loadStats();
-      return;
+    } catch (err) {
+      resultBox.textContent = '❌ Error submitting report. Please try again.';
     }
-
-    const saveRes = await fetch('/api/report-lost', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, reg, email, phone, location })
-    });
-    const saveData = await saveRes.json();
-
-    if (saveData.success) {
-      resultBox.innerHTML = `
-        <div class="alert-info">
-          <strong>✅ Lost ID Report Registered</strong>
-          <p>We haven't logged your card yet, but you will receive an automated Email & WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>
-        </div>`;
-    } else {
-      resultBox.innerHTML = `<p class="error">❌ ${saveData.error || saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).'}</p>`;
-    }
-    loadStats();
-  } catch (err) {
-    resultBox.innerHTML = '<p class="error">❌ Error submitting report. Please try again.</p>';
-  }
-});
+  });
+}
 
 // Staff / Security Form Submission (/api/log-found)
-document.getElementById('found-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const submitBtn = e.target.querySelector('button[type="submit"]');
-  const originalText = submitBtn.textContent;
-  submitBtn.disabled = true;
-  submitBtn.textContent = '⏳ Logging ID & Checking Matches...';
+const foundForm = document.getElementById('found-form');
+if (foundForm) {
+  foundForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const originalText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Logging ID & Checking Matches...';
 
-  const matchResults = document.getElementById('match-results');
-  matchResults.innerHTML = '<p style="color:#1e40af;font-weight:600;">Logging found ID and checking for student matches...</p>';
-  matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-  const name = document.getElementById('f-name').value.trim();
-  const reg = document.getElementById('f-reg').value.trim().toUpperCase();
-  const office = document.getElementById('f-office').value.trim();
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-  try {
-    const res = await fetch('/api/log-found', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-staff-password': window.staffPassword || localStorage.getItem('staffPassword') || ''
-      },
-      signal: controller.signal,
-      body: JSON.stringify({ name, reg, office })
-    });
-    const data = await res.json();
-
-    if (data.matchedStudent) {
-      const student = data.matchedStudent;
-      const waUrl = buildWhatsAppLink(student.phone, student.name, reg, office);
-      const waLink = waUrl
-        ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
-        : '';
-
-      matchResults.innerHTML = `
-        <div class="alert-success">
-          <strong>✅ Match Found & Email Alert Sent!</strong>
-          <p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>
-          ${waLink}
-        </div>`;
-      document.getElementById('found-form').reset();
-      document.getElementById('f-preview').classList.add('hidden');
-      document.getElementById('f-scan-status').textContent = '';
-    } else if (data.success) {
-      matchResults.innerHTML = `
-        <div class="alert-info">
-          <strong>📥 Found ID Logged Successfully</strong>
-          <p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
-        </div>`;
-      document.getElementById('found-form').reset();
-      document.getElementById('f-preview').classList.add('hidden');
-      document.getElementById('f-scan-status').textContent = '';
-    } else {
-      matchResults.innerHTML = `<p class="error">❌ ${data.error || data.message || 'Unauthorized staff access.'}</p>`;
-    }
-
+    const matchResults = document.getElementById('match-results');
+    matchResults.textContent = 'Logging found ID and checking for student matches...';
     matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    loadStats();
-  } catch (err) {
-    if (err.name === 'AbortError') {
-// Student Form Submission (/api/student-check + /api/report-lost)
-document.getElementById('lost-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const resultBox = document.getElementById('student-result');
-  resultBox.textContent = 'Checking database & registering report...';
 
-  const name = document.getElementById('s-name').value.trim();
-  const reg = document.getElementById('s-reg').value.trim().toUpperCase();
-  const email = document.getElementById('s-email').value.trim();
-  const phone = document.getElementById('s-phone').value.trim();
-  const location = document.getElementById('s-location').value.trim();
+    const name = document.getElementById('f-name').value.trim();
+    const reg = document.getElementById('f-reg').value.trim().toUpperCase();
+    const office = document.getElementById('f-office').value.trim();
 
-  try {
-    const checkRes = await fetch('/api/student-check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, reg })
-    });
-    const checkData = await checkRes.json();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-    if (checkData.found && checkData.record) {
-      resultBox.innerHTML = [
-        '<div class="alert-success">',
-        '<strong>🎉 Good News! Your Student ID Has Been Found!</strong>',
-        `<p>Collection Desk: <strong>${checkData.record.office || 'Campus Security Desk'}</strong></p>`,
-        '<p>Please carry your national ID or admission letter when collecting.</p>',
-        '</div>'
-      ].join('');
+    try {
+      const res = await fetch('/api/log-found', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-staff-password': window.staffPassword || localStorage.getItem('staffPassword') || ''
+        },
+        signal: controller.signal,
+        body: JSON.stringify({ name, reg, office })
+      });
+      const data = await res.json();
+
+      if (data.matchedStudent) {
+        const student = data.matchedStudent;
+        const waUrl = buildWhatsAppLink(student.phone, student.name, reg, office);
+        const waLink = waUrl
+          ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
+          : '';
+
+        matchResults.innerHTML = [
+          '<div class="alert-success">',
+          '<strong>✅ Match Found &amp; Email Alert Sent!</strong>',
+          `<p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>`,
+          waLink,
+          '</div>'
+        ].join('');
+        foundForm.reset();
+        const fPrev = document.getElementById('f-preview');
+        const fStat = document.getElementById('f-scan-status');
+        if (fPrev) fPrev.classList.add('hidden');
+        if (fStat) fStat.textContent = '';
+      } else if (data.success) {
+        matchResults.innerHTML = [
+          '<div class="alert-info">',
+          '<strong>📥 Found ID Logged Successfully</strong>',
+          `<p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>`,
+          '</div>'
+        ].join('');
+        foundForm.reset();
+        const fPrev = document.getElementById('f-preview');
+        const fStat = document.getElementById('f-scan-status');
+        if (fPrev) fPrev.classList.add('hidden');
+        if (fStat) fStat.textContent = '';
+      } else {
+        matchResults.textContent = '❌ ' + (data.error || data.message || 'Unauthorized staff access.');
+      }
+
+      matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       loadStats();
-      return;
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        matchResults.textContent = '⏳ Server took too long to wake up. Tap the button again now that it is awake.';
+      } else {
+        matchResults.textContent = '❌ Error logging found ID. Please check server connection.';
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
     }
-
-    const saveRes = await fetch('/api/report-lost', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, reg, email, phone, location })
-    });
-    const saveData = await saveRes.json();
-
-    if (saveData.success) {
-      resultBox.innerHTML = [
-        '<div class="alert-info">',
-        '<strong>✅ Lost ID Report Registered</strong>',
-        `<p>We haven't logged your card yet, but you will receive an automated Email &amp; WhatsApp alert at <strong>${email}</strong> as soon as Security scans it.</p>`,
-        '</div>'
-      ].join('');
-    } else {
-      resultBox.textContent = '❌ ' + (saveData.error || saveData.message || 'Invalid registration number format (e.g. BCR/0041/24).');
-    }
-    loadStats();
-  } catch (err) {
-    resultBox.textContent = '❌ Error submitting report. Please try again.';
-  }
-});
-
-// Staff / Security Form Submission (/api/log-found)
-document.getElementById('found-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const submitBtn = e.target.querySelector('button[type="submit"]');
-  const originalText = submitBtn.textContent;
-  submitBtn.disabled = true;
-  submitBtn.textContent = '⏳ Logging ID & Checking Matches...';
-
-  const matchResults = document.getElementById('match-results');
-  matchResults.textContent = 'Logging found ID and checking for student matches...';
-  matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-  const name = document.getElementById('f-name').value.trim();
-  const reg = document.getElementById('f-reg').value.trim().toUpperCase();
-  const office = document.getElementById('f-office').value.trim();
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-  try {
-    const res = await fetch('/api/log-found', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-staff-password': window.staffPassword || localStorage.getItem('staffPassword') || ''
-      },
-      signal: controller.signal,
-      body: JSON.stringify({ name, reg, office })
-    });
-    const data = await res.json();
-
-    if (data.matchedStudent) {
-      const student = data.matchedStudent;
-      const waUrl = buildWhatsAppLink(student.phone, student.name, reg, office);
-      const waLink = waUrl
-        ? `<a href="${waUrl}" target="_blank" class="btn-whatsapp" style="display:inline-block;margin-top:8px;">📲 Send WhatsApp Alert Now</a>`
-        : '';
-
-      matchResults.innerHTML = [
-        '<div class="alert-success">',
-        '<strong>✅ Match Found &amp; Email Alert Sent!</strong>',
-        `<p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>`,
-        waLink,
-        '</div>'
-      ].join('');
-      document.getElementById('found-form').reset();
-      document.getElementById('f-preview').classList.add('hidden');
-      document.getElementById('f-scan-status').textContent = '';
-    } else if (data.success) {
-      matchResults.innerHTML = [
-        '<div class="alert-info">',
-        '<strong>📥 Found ID Logged Successfully</strong>',
-        `<p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>`,
-        '</div>'
-      ].join('');
-      document.getElementById('found-form').reset();
-      document.getElementById('f-preview').classList.add('hidden');
-      document.getElementById('f-scan-status').textContent = '';
-    } else {
-      matchResults.textContent = '❌ ' + (data.error || data.message || 'Unauthorized staff access.');
-    }
-
-    matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    loadStats();
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      matchResults.textContent = '⏳ Server took too long to wake up. Tap the button again now that it is awake.';
-    } else {
-      matchResults.textContent = '❌ Error logging found ID. Please check server connection.';
-    }
-  } finally {
-    clearTimeout(timeoutId);
-    submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
-  }
-});
+  });
+}
 
 // Initialize on load
 checkAiStatus();
@@ -483,3 +382,4 @@ function openCameraFor(targetInputId) {
   };
   cam.click();
 }
+
