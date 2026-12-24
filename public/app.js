@@ -309,3 +309,20 @@ if (quickCheckBtn && quickRegInput && quickResult) {
     }
   });
 }
+// Optional Rear Camera Scan for Staff / Security Desk
+function openCameraFor(targetInputId) {
+  const cam = document.createElement("input");
+  cam.type = "file";
+  cam.accept = "image/*";
+  cam.capture = "environment";
+  cam.onchange = () => {
+    const target = document.getElementById(targetInputId);
+    if (target && cam.files && cam.files[0]) {
+      const dt = new DataTransfer();
+      dt.items.add(cam.files[0]);
+      target.files = dt.files;
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+  cam.click();
+}
