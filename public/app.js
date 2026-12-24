@@ -265,3 +265,47 @@ document.addEventListener("DOMContentLoaded", () => {
   if (nameEl) nameEl.addEventListener("change", save);
   if (formEl) formEl.addEventListener("submit", save);
 });
+// Quick Status Check by Registration Number
+const quickCheckBtn = document.getElementById("quick-check-btn");
+const quickRegInput = document.getElementById("quick-reg");
+const quickResult = document.getElementById("quick-check-result");
+
+if (quickCheckBtn && quickRegInput && quickResult) {
+  const runQuickCheck = async () => {
+    const reg = quickRegInput.value.trim();
+    if (!reg) {
+      quickResult.innerHTML = '<span style="color:#b91c1c;">Please enter your registration number first.</span>';
+      return;
+    }
+    quickResult.innerHTML = '<span style="color:#1e40af;">Checking campus records...</span>';
+    try {
+      const res = await fetch("/api/student-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reg })
+      });
+      const data = await res.json();
+      if (data.found && data.record) {
+        quickResult.innerHTML = `<div style="background:#dcfce7;color:#14532d;padding:10px;border-radius:6px;border-left:4px solid #16a34a;">
+          <strong>✅ ID Found!</strong> Ready for pickup at <strong>${data.record.office}</strong> (Reg: ${data.record.reg}).
+        </div>`;
+      } else {
+        const regField = document.getElementById("s-reg");
+        if (regField && !regField.value) regField.value = reg.toUpperCase();
+        quickResult.innerHTML = `<div style="background:#fef3c7;color:#78350f;padding:10px;border-radius:6px;border-left:4px solid #d97706;">
+          <strong>⏳ Not logged yet.</strong> Fill out the alert form below so we notify you via Email &amp; WhatsApp as soon as it's found.
+        </div>`;
+      }
+    } catch (err) {
+      quickResult.innerHTML = '<span style="color:#b91c1c;">Connection error. Please try again.</span>';
+    }
+  };
+
+  quickCheckBtn.addEventListener("click", runQuickCheck);
+  quickRegInput.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runQuickCheck();
+    }
+  });
+}
