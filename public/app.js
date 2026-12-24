@@ -213,18 +213,21 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
   matchResults.innerHTML = '<p style="color:#1e40af;font-weight:600;">Logging found ID and checking for student matches...</p>';
   matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-
   const name = document.getElementById('f-name').value.trim();
   const reg = document.getElementById('f-reg').value.trim().toUpperCase();
   const office = document.getElementById('f-office').value.trim();
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
 
   try {
     const res = await fetch('/api/log-found', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-staff-password': window.staffPassword || ''
+        'x-staff-password': window.staffPassword || localStorage.getItem('staffPassword') || ''
       },
+      signal: controller.signal,
       body: JSON.stringify({ name, reg, office })
     });
     const data = await res.json();
@@ -242,100 +245,23 @@ document.getElementById('found-form').addEventListener('submit', async (e) => {
           <p>Matched Student: <strong>${student.name}</strong> (${student.email})</p>
           ${waLink}
         </div>`;
+      document.getElementById('found-form').reset();
+      document.getElementById('f-preview').classList.add('hidden');
+      document.getElementById('f-scan-status').textContent = '';
     } else if (data.success) {
       matchResults.innerHTML = `
         <div class="alert-info">
           <strong>📥 Found ID Logged Successfully</strong>
           <p>No lost report matched <strong>${reg}</strong> yet. The student will be notified immediately once they check or report their ID.</p>
         </div>`;
+      document.getElementById('found-form').reset();
+      document.getElementById('f-preview').classList.add('hidden');
+      document.getElementById('f-scan-status').textContent = '';
     } else {
       matchResults.innerHTML = `<p class="error">❌ ${data.error || data.message || 'Unauthorized staff access.'}</p>`;
     }
 
-    document.getElementById('found-form').reset();
-    document.getElementById('f-preview').classList.add('hidden');
-    document.getElementById('f-scan-status').textContent = '';
-        submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
     matchResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     loadStats();
   } catch (err) {
-    submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
-    matchResults.innerHTML = '<p class="error">❌ Error logging found ID. Please check server connection.</p>';
-  }
-});
-
-
-// Initialize on load
-checkAiStatus();
-loadStats();
-document.addEventListener("DOMContentLoaded", () => {
-  const box = document.getElementById("studentGreeting"), nameEl = document.getElementById("s-name"), formEl = document.getElementById("lost-form");
-  const saved = localStorage.getItem("kibuStudentName");
-  if (saved && box) { box.textContent = `Welcome back, ${saved}!`; box.style.display = "block"; }
-  const save = () => { if (nameEl && nameEl.value.trim()) localStorage.setItem("kibuStudentName", nameEl.value.trim()); };
-  if (nameEl) nameEl.addEventListener("change", save);
-  if (formEl) formEl.addEventListener("submit", save);
-});
-// Quick Status Check by Registration Number
-const quickCheckBtn = document.getElementById("quick-check-btn");
-const quickRegInput = document.getElementById("quick-reg");
-const quickResult = document.getElementById("quick-check-result");
-
-if (quickCheckBtn && quickRegInput && quickResult) {
-  const runQuickCheck = async () => {
-    const reg = quickRegInput.value.trim();
-    if (!reg) {
-      quickResult.innerHTML = '<span style="color:#b91c1c;">Please enter your registration number first.</span>';
-      return;
-    }
-    quickResult.innerHTML = '<span style="color:#1e40af;">Checking campus records...</span>';
-    try {
-      const res = await fetch("/api/student-check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reg })
-      });
-      const data = await res.json();
-      if (data.found && data.record) {
-        quickResult.innerHTML = `<div style="background:#dcfce7;color:#14532d;padding:10px;border-radius:6px;border-left:4px solid #16a34a;">
-          <strong>✅ ID Found!</strong> Ready for pickup at <strong>${data.record.office}</strong> (Reg: ${data.record.reg}).
-        </div>`;
-      } else {
-        const regField = document.getElementById("s-reg");
-        if (regField && !regField.value) regField.value = reg.toUpperCase();
-        quickResult.innerHTML = `<div style="background:#fef3c7;color:#78350f;padding:10px;border-radius:6px;border-left:4px solid #d97706;">
-          <strong>⏳ Not logged yet.</strong> Fill out the alert form below so we notify you via Email &amp; WhatsApp as soon as it's found.
-        </div>`;
-      }
-    } catch (err) {
-      quickResult.innerHTML = '<span style="color:#b91c1c;">Connection error. Please try again.</span>';
-    }
-  };
-
-  quickCheckBtn.addEventListener("click", runQuickCheck);
-  quickRegInput.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      runQuickCheck();
-    }
-  });
-}
-// Optional Rear Camera Scan for Staff / Security Desk
-function openCameraFor(targetInputId) {
-  const cam = document.createElement("input");
-  cam.type = "file";
-  cam.accept = "image/*";
-  cam.capture = "environment";
-  cam.onchange = () => {
-    const target = document.getElementById(targetInputId);
-    if (target && cam.files && cam.files[0]) {
-      const dt = new DataTransfer();
-      dt.items.add(cam.files[0]);
-      target.files = dt.files;
-      target.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  };
-  cam.click();
-}
+    if (err.name === 'AbortError') {
